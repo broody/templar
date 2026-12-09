@@ -6,11 +6,32 @@ description: What Templar has demonstrated, measured resources, and the remainin
 
 # Implementation status
 
-<div className="guide-eyebrow">Snapshot / 26 September 2026</div>
+<div className="guide-eyebrow">Snapshot / 9 December 2026</div>
 
-Templar [proves](/architecture/proving) each spend as a compact client proof that a wrapping server turns into a Starknet large proof. This runs end to end locally with real proofs for ordinary spends, hidden-asset transfers of ERC20, ERC721 and ERC1155 notes, open notes and policy notes, and reaches Sepolia up to the gateway, which does not accept large-proof transactions yet.
+Templar is moving to Blake2s notes, which the device [proves](/architecture/proving) entirely by itself. The R0 spend and pool V4 are built for them, tested and reviewed, but not deployed. The rest of this page records the M31 design, deployed on Sepolia. There, each spend is a compact client proof that a wrapping server turns into a Starknet large proof. That route runs end to end locally with real proofs for ordinary spends, hidden-asset transfers of ERC20, ERC721 and ERC1155 notes, open notes and policy notes. On Sepolia it reaches the gateway, which did not accept large-proof transactions when it was tested.
 
 Everything here is an unaudited, experimental construction with synthetic tokens. Key derivation, address and backup formats, viewing exports and delivery representations require independent review before production formats are frozen. The primary packages and a production wallet are not yet integrated.
+
+## Blake2s notes (R0 and pool V4)
+
+The wallet runs the R0 spend directly in a Cairo statement account, `R0Statement`, and proves it on Starknet's small proof path. Pool V4 is pool V3's behaviour over 256-bit Blake2s digests. Policy notes (P1) are not ported yet. Code and evidence are in `bench/b2s/`.
+
+| Measured (9 December 2026) | Result |
+| --- | --- |
+| Virtual OS, all ten test spends | Largest component 2¹⁸; 2,676–2,678 Blake2s compressions; 78.9M trace cells; exact message |
+| Outis prover (`outis-v0.3.1`), desktop | 2.12 GiB and 5.2 s at 18 threads; 2.08 GiB and 6.7 s at 8 |
+| `R0Statement` class | 4,692 CASM felts |
+| Pool V4 class | 36,865 of the 81,920-felt limit |
+| Pool V4 gas, warm pool | Deposit 3.77M, transfer 3.07M, withdrawal 4.30M, open-note invoke 8.84M L2 gas |
+
+**Tests:**
+- Relation: 47 standalone cases against an independent `hashlib` reference, 10 valid and 37 refused.
+- Pool V4: 181 tests. They cover every spend shape from deposit to spend through the routing adapter, the real `R0Statement` against the adapter's message, open notes and shadow accounts, and NFT and ERC1155 deposits.
+- Deliberate breaks: 15 changes to the pool's own binding and checks were each caught by the tests.
+
+**Review.** An independent math review covered the Blake2s constructions against RFC 7693, the relation against R0 V6, the binding, the statement account and the pool's side. It found no critical, high or medium issue, and its low findings are fixed.
+
+**Not done yet:** policy notes, the client SDK, a phone or browser run, a Sierra 1.10 build, the next OS version and any deployment.
 
 ## Ordinary spends (R0)
 
@@ -161,7 +182,8 @@ The client proofs are blinded stwo-circuits proofs in an arithmetic-only compone
 - **Public-path experiments.** felt252 Poseidon membership and M31 trees, natively and in WASM, showed that felt252 lookup tables dominate client memory and that M31-native arithmetic is the lever (`bench/poseidon-membership/`, `bench/wasm-membership/`, `bench/m31-tree/`).
 - **Wrapping into a small proof** hit the small-proof flow's 2²⁰-row limit per component and exhausted a 96 GiB server. Starknet v0.14.4's large-proof flow removed the ceiling: the first wrapped bridge proved in 138 s at 61 GiB (`bench/m31-private-wrapper/`).
 - **Standard blinded proofs.** Rewriting the relation for stwo-circuits in an arithmetic-only profile removed the custom verifier circuit and the unused lookup tables, putting client, bridge and large-proof wrapping on one code line.
-- **Full client-side proving came first.** An earlier pool with a felt252 note format proved whole Cairo spends on the device as small proofs. It ran complete lifecycles on Sepolia (offline push payments, viewing, seed recovery, recovered-note spends, withdrawals and an Ekubo swap into a private note) at about 19–20 s and 14 GiB per proof, or 23 s within 8 GiB with bounded memory. That is too heavy for phones and browsers, so it is no longer maintained; a device-side path on the M31 pool is [future work](/architecture/proving#future-a-faster-device-side-path). Its records are in `bench/push-e2e/`, `bench/controlled-push-e2e/`, `bench/return-note-e2e/` and `bench/bounded-memory/`.
+- **Full client-side proving came first.** An earlier pool with a felt252 note format proved whole Cairo spends on the device as small proofs. It ran complete lifecycles on Sepolia (offline push payments, viewing, seed recovery, recovered-note spends, withdrawals and an Ekubo swap into a private note) at about 19–20 s and 14 GiB per proof, or 23 s within 8 GiB with bounded memory. That is too heavy for phones and browsers, so it is no longer maintained. Its records are in `bench/push-e2e/`, `bench/controlled-push-e2e/`, `bench/return-note-e2e/` and `bench/bounded-memory/`.
+- **Back to the device, with a native hash.** In December 2026 the whole spend, run directly in Cairo with notes hashed by a hash Cairo runs natively, proved in about 2.1 GiB on the prover the Outis wallet uses. That is a STRK20 transaction's cost. Proving an M31 spend wholly on the device needed 7.95 GiB. Templar chose Blake2s notes ([why](/architecture/proving#why-templar-moved-to-blake2s-notes)).
 
 ## Recovery and synchronization
 
@@ -204,4 +226,5 @@ The bench submits with sncast signing and the official Sepolia gateway, with exp
 | Wallet experience | Secure key storage, address authentication, recovery UX, optional viewing exports, rotation and unsolicited-note handling |
 | Contract readiness | Production token behavior, application controllers, governance and independent security review |
 | Deployment | Safe format boundaries, mainnet qualification and an explicit deployment policy |
-| Device-side fast path (future) | Native M31 arithmetic in Starknet contracts, then a device-side small proof over the same pool |
+| Blake2s notes | Policy notes (P1), the client SDK, a Sierra 1.10 build, the next OS version, a phone and browser run, and a Sepolia deployment |
+| Device-side privacy | Blake2s spends rest on StarkWare's recursion blinding for witness privacy, as STRK20 does when proved locally; real value is gated on it |

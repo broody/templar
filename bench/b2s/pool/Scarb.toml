@@ -1,0 +1,25 @@
+[package]
+name = "templar_b2s_pool"
+version = "0.1.0"
+edition = "2024_07"
+description = "Templar pool V4: pool V3's behaviour over Blake2s notes, for R0 spends"
+
+[dependencies]
+starknet = "2.18.0"
+templar_b2s_relation = { path = "../cairo/relation" }
+templar_b2s_statement = { path = "../cairo/statement" }
+# Test-only ERC721/ERC1155 contracts, as bench/m31-pool uses them; the pool does not.
+openzeppelin_token = "3.0.0"
+openzeppelin_introspection = "3.0.0"
+
+[dev-dependencies]
+snforge_std = "0.63.0"
+assert_macros = "2.18.0"
+
+[[target.starknet-contract]]
+sierra = true
+casm = true
+build-external-contracts = ["templar_b2s_statement::R0Statement"]
+
+[tool.snforge]
+max_n_steps = 1000000000

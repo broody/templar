@@ -1,0 +1,21 @@
+[package]
+name = "blake-sites"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Blake compressions and steps of a virtual-OS PIE by code segment, and the statement account's visited PCs (bench/m31-private-wrapper/proof2-large/blake-attribution/blake_sites.rs, ported to Cargo)"
+publish = false
+
+# The same proving worktree and lockfile as bench/m31-device-proof1/prove-small.
+# Build: RUSTUP_TOOLCHAIN=nightly-2026-01-15 RUSTFLAGS="-C target-cpu=native"
+#        CARGO_TARGET_DIR=target/m31-device-proof1/prove-small-target cargo build --release --offline
+[dependencies]
+privacy-prove = { path = "../../../target/proving-server/crates/privacy_prove" }
+privacy-circuit-verify = { path = "../../../target/proving-server/crates/privacy_circuit_verify" }
+cairo-program-runner-lib = { path = "../../../target/proving-server/crates/cairo-program-runner-lib" }
+cairo-vm = { version = "3.2.0", features = ["extensive_hints", "mod_builtin", "clap"], default-features = false }
+serde_json = "1.0.142"
+tempfile = "3.10.1"
+
+[profile.release]
+debug = false

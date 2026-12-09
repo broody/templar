@@ -10,6 +10,7 @@ description: The cryptographic and system terms used in the Templar architecture
 | --- | --- |
 | Asset identifier | A note's token field: an ERC20 address, or a hash of the standard, contract and token id for an ERC721 or ERC1155 token. |
 | Base block | The chain snapshot used by virtual execution. |
+| Blake2s | BLAKE2s-256 (RFC 7693), the note and tree hash of Templar's Blake2s format. Cairo runs it natively, so the device can prove the whole spend. |
 | Bound note | Removed (ADR-0027). A note whose receiver hashed in one Starknet account, so spending it also needed that account's signature ([existing wallets](/architecture/existing-wallets)). |
 | Bridge | The Cairo code in a statement account that verifies a client proof against its pinned circuit, decodes the public statement and computes its binding. |
 | Checkpoint | A canonical block identity and pool state against which a wallet verifies history and reports a balance. |
@@ -21,17 +22,17 @@ description: The cryptographic and system terms used in the Templar architecture
 | Dummy input, dummy output | A zero-value note that pads a spend to two inputs and two outputs, so every spend has the same public shape. |
 | Delivery digest | A hash of canonical ciphertext bytes, bound to the spend and recorded with the output position. |
 | felt252 | A value in Starknet's prime field, used by Cairo and by statement bindings. |
-| Full client-side proving | Proving the whole Cairo spend on the device as a native small proof. An earlier reference did this; a device-side path on the M31 pool is future work. |
+| Full client-side proving | Proving the whole Cairo spend on the device as a native small proof. An earlier felt252 reference did this; Blake2s notes do it again, in about 2.1 GiB. |
 | Full viewing key | A sensitive read-only capability that decrypts receipts and derives their nullifiers to determine spent status. |
 | Incoming viewing key | A capability that decrypts receipts but cannot by itself determine which are spent. |
 | Large proof | A native Starknet proof of a block-sized virtual execution (up to 1.1B L2 gas), from the large-proof flow added in Starknet v0.14.4. It takes 1–2 minutes to generate; the wrapping server produces one per spend. |
-| M31 | The prime field 2³¹ − 1 used by S-two; Templar's notes and tree hash over it. |
+| M31 | The prime field 2³¹ − 1 used by S-two. The notes and tree of the pool deployed on Sepolia hash over it. |
 | Merkle path | Sibling hashes and a position used to recompute a tree root from one leaf. |
 | Note | A private claim on an amount of one token held by the pool. |
 | Nullifier | A secret-derived public identifier that records consumption once, without directly naming the input leaf. |
 | Opening | Data that reconstructs a commitment. An output's payer knows its opening but lacks the recipient's spending authority. |
 | P1 | The policy-note settlement relation. |
-| Poseidon | The hash family behind receiving identities, commitments, nullifiers and the tree: Poseidon2 over M31. Bindings use felt252 Poseidon. |
+| Poseidon | Poseidon2 over M31 hashes M31 notes: receiving identities, commitments, nullifiers and the tree. Bindings, asset identifiers, delivery digests and intents use felt252 Poseidon in both formats. |
 | Proof facts | Public results exposed by native verification; the adapter must interpret and bind them. |
 | Public inputs | Values visible to verification and settlement, in contrast to the private witness. |
 | Push deposit | An ERC721 or ERC1155 deposit made by safe-transferring the token to the pool with the note data; the pool's receiver hook appends the note. |
@@ -48,15 +49,15 @@ description: The cryptographic and system terms used in the Templar architecture
 | Execution intent | The proof-bound adapter, exact call, input budget, expiry and open-note destinations. |
 | Spending secret | The private authority the statement requires to prove ownership and consume a note. |
 | S-two / STWO | StarkWare's circle-STARK prover over M31, behind the client proof and Starknet's native proofs. |
-| Small proof | A native Starknet proof from the small-proof flow, for small virtual executions (each trace component up to 2²⁰ rows); seconds to generate. A future device-side path would produce one. |
+| Small proof | A native Starknet proof from the small-proof flow, for small virtual executions (each trace component up to 2²⁰ rows); seconds to generate. A device proves one for each Blake2s spend. |
 | Soundness | The property that a false claim cannot feasibly pass verification. |
-| Split architecture | Templar's proving design: the device produces a compact client proof and a wrapping server turns it into a Starknet large proof. |
+| Split architecture | The proving design for M31 notes: the device produces a compact client proof and a wrapping server turns it into a Starknet large proof. |
 | Statement | The program and public claim whose correctness is established by a proof. |
 | Statement account | The account contract whose virtual execution the final proof covers; it emits the public result as a message. |
 | Statement binding | The hash connecting the public proof result to the exact bundle, including ciphertexts and withdrawals. |
 | Virtual execution | Local execution against a chain context whose result is proven rather than directly applied to public state. |
 | Witness | Private input supplied to the statement, including spending secrets, note data, and membership paths. |
-| Wrapping server | The service that verifies a client proof inside a statement account and proves that execution as a large proof; it never receives the witness. |
+| Wrapping server | For M31 notes, the service that verifies a client proof inside a statement account and proves that execution as a large proof; it never receives the witness. Blake2s notes need none. |
 | Zero knowledge | The property that a proof reveals no additional private witness information beyond its public claim. |
 | `valid_until` | An R0 V5 spend's public expiry block: the pool accepts the spend only up to it, and only if it lies on the `Q` grid within `E` + `Q` blocks of the current one. |
 

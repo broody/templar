@@ -1,0 +1,15 @@
+[package]
+name = "templar_b2s_statement"
+version = "0.1.0"
+edition = "2024_07"
+description = "Templar's R0 statement account over Blake2s notes (virtual execution only)"
+
+[lib]
+
+[[target.starknet-contract]]
+sierra = true
+casm = true
+
+[dependencies]
+templar_b2s_relation = { path = "../relation" }
+starknet = "2.18.0"

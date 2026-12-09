@@ -1,0 +1,13 @@
+[workspace]
+members = ["relation", "account"]
+
+[workspace.dependencies]
+cairo_execute = "2.18.0"
+starknet = "2.18.0"
+
+[cairo]
+enable-gas = false
+allow-warnings = false
+
+[profile.contract.cairo]
+enable-gas = true

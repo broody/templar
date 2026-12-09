@@ -4,7 +4,8 @@
 measured on live state. Records: [`results/deployment.json`](results/deployment.json),
 [`results/measure-v6.json`](results/measure-v6.json).
 
-**Phase E stopped (2026-09-27); Templar development is paused ([README](../../README.md)).** Both
+**Phase E stopped on 2026-09-27, when Templar development was paused.** Development resumed on
+2026-12-09, on Blake2s notes ([`bench/b2s`](../b2s/README.md)). Phase E has not been restarted. Both
 verifier proposals were sent (`propose-r0` in block 15687383, `propose-p1` in block 15687388;
 [`results/cutover.json`](results/cutover.json)). The apply was stopped while it waited for the
 timelock, before it sent anything. The proposals were left to lapse, at 10:19:56 and 10:20:05 CST

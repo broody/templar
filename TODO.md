@@ -1,17 +1,70 @@
 # Templar priorities
 
-Current tracker, updated 2026-09-22. This is the implementation backlog;
-[the specification](docs/push-payment-spec.md) and [ADRs](docs/adr/README.md)
-define the architecture. Keep this checklist current as work lands.
+This is the implementation backlog. [The specification](docs/push-payment-spec.md) and the
+[ADRs](docs/adr/README.md) define the architecture. Keep this checklist current as work lands.
 
-The baseline is native S-two/PROOF1 proving, reusable push-payment addresses,
-viewing and seed recovery, and optional controlled notes, validated in isolated
-Sepolia experiments. The maintained production packages still need integration.
-See [ordinary payments](bench/push-e2e/README.md),
+Development was paused on 2026-09-27 and resumed on 2026-12-09. Work now follows
+[ADR-0029](docs/adr/0029-blake2s-notes-proven-on-the-device.md) (proposed): Blake2s notes that the
+wallet proves entirely on its own device, with no wrapping server. The sections after "Current
+priorities" are the earlier M31 track, kept as a record. The M31 pool stays deployed on Sepolia.
+
+## Current priorities: Blake2s notes (from 2026-12-09)
+
+Phase 1 is done, in [`bench/b2s`](bench/b2s/README.md).
+- The R0 relation runs directly in the `R0Statement` account. Pool V4 and the routing adapter
+  are built.
+- 47 standalone checks and 181 pool tests pass.
+- A Math Reviewer found no Critical, High or Medium issues.
+- The proof is at 2¹⁸ and 2.12 GiB on the Outis prover, on a desktop.
+
+Next, roughly in order:
+
+- [ ] **1. Prove on a phone and in a browser.** Run `R0Statement`'s proof with the Outis prover's
+  Android and WebAssembly builds.
+  **Done when:** peak memory and time are published for each target, with the device and browser
+  named.
+- [ ] **2. Build with Sierra 1.10.** Build `bench/b2s` with Scarb 2.22 or later, which new
+  declarations on Sepolia will need. Then rerun the suite, the compiled sizes and the OS run.
+  **Done when:** the suite passes and the Blake2s compression count stays under 3,276.
+- [ ] **3. Use the virtual OS that Sepolia's gateway accepts.** The measurements used sequencer
+  `625929ac`. Rerun on the version the gateway accepts now, and again on 0.14.5 when it lands.
+  **Done when:** every spend shape still fits 2¹⁸ on the accepted OS.
+- [ ] **4. Port policy notes (P1) to Blake2s.** This needs a P1 statement in Cairo,
+  `apply_policy_spend` in pool V4, the escrow, the tests, and a Math Reviewer pass.
+  **Done when:** P1 settles through pool V4 from deposit to refund in tests, and the review has no
+  open High or Medium finding.
+- [ ] **5. Port the client SDK.**
+  - New key derivations and note scanning over Blake2s.
+  - Witness building from the pool's events.
+  - Proving with the Outis prover in a worker.
+  - Submission through the relayer.
+  - The vault window can't run threaded WebAssembly while it sends
+    `Cross-Origin-Opener-Policy: unsafe-none` (ADR-0027). Choose a different origin policy or a
+    separate proving window.
+  **Done when:** the SDK proves and submits a pool V4 spend in a browser.
+- [ ] **6. Check the transaction version against the real proving path.** `R0Statement` accepts
+  only version 3. Confirm that the path the SDK uses sends exactly that.
+- [ ] **7. Deploy on Sepolia.** Deploy pool V4, the routing adapter and `R0Statement`, then
+  deposit, spend and withdraw with real small proofs through the gateway. Each on-chain step needs
+  the owner's go-ahead.
+- [ ] **8. Qualify device-side privacy.** The witness's privacy rests on StarkWare's recursion
+  blinding, as a locally proved STRK20 transaction's does. Real value stays gated on that blinding
+  being reviewed.
+- [ ] **9. Settle the open legal questions before operating anything.** Device-side proving takes
+  the prover server out of ordinary spends. The relayer, the deposit list provider (ADR-0028) and
+  the owner powers remain. Take the open questions in
+  [the research for counsel](docs/reviews/compliance-enforcement-research.md) to counsel before
+  running any of them for others or touching mainnet.
+- [ ] **10. Accept ADR-0029** once items 1–4 hold. Then update the specifications (pool V3's spec
+  becomes pool V4's) and freeze the Blake2s formats.
+
+## Earlier priorities: the M31 track (to 2026-09-27)
+
+The tracker below was last updated on 2026-09-22. Its baseline was native S-two/PROOF1 proving,
+reusable push-payment addresses, viewing and seed recovery, and optional controlled notes,
+validated in isolated Sepolia experiments. See [ordinary payments](bench/push-e2e/README.md),
 [controlled payments](bench/controlled-push-e2e/README.md), and the
 [capacity measurements](docs/native-shape-review.md) for evidence and limits.
-
-## First priorities
 
 **Active focus: proving memory.** Evaluate a compact client proof with server
 wrapping alongside portable allocation-lifetime and buffer-reuse improvements

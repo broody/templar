@@ -12,8 +12,9 @@ ownership, note amounts and membership paths private.
 
 **Soundness** means an invalid claim should not verify. **Zero knowledge** means the proof should
 not disclose private witness information beyond the public statement. Both depend on the proving
-construction and on correct application checks. [Proving](/architecture/proving) describes how the
-device and the wrapping server divide the work.
+construction and on correct application checks. [Proving](/architecture/proving) describes the two
+routes. With Blake2s notes the device proves the whole spend. With M31 notes the device and a
+wrapping server divide the work.
 
 ## What every spend proves
 
@@ -45,7 +46,9 @@ output commitments, ciphertexts, withdrawals and, where present, the execution i
 fields. A **statement binding** ties them together: a hash over every public field, in a fixed
 order with fixed counts and zero padding, so the encoding is unambiguous.
 
-The client proof's outputs carry the whole public statement as field limbs. The bridge decodes and
+With Blake2s notes, the statement account runs the spend rules itself and computes the binding
+(`TMR0_BIND_B2S`), with each 256-bit digest as two felts. With M31 notes, the client proof's outputs
+carry the whole public statement as field limbs. The bridge decodes and
 range-checks it, rejects an asset published without a withdrawal or execution intent, and computes the
 binding (`TMR0_BIND_V4` for R0, `TMP1_BIND_V1` for P1); the statement account emits it in its message.
 
@@ -57,7 +60,11 @@ optional off-chain message.
 
 ## The proving pipeline
 
-The client proves R0 or P1 with a blinded stwo-circuits proof in an
+With Blake2s notes, the device runs `R0Statement` in the virtual OS and proves that execution as a
+small proof. The account emits `[class, 'TMPZR0_DIRECT_B2S', chain, pool, binding]`, and a routing
+adapter pinned to the account and its class checks it.
+
+With M31 notes, the client proves R0 or P1 with a blinded stwo-circuits proof in an
 arithmetic-only component profile (no lookup tables, so no multiplicities to leak). The wrapping
 server runs a statement account whose bridge verifies that proof with the pinned circuit hash and
 emits `[class, tag, chain, pool, binding]`. The server proves the virtual execution as a large

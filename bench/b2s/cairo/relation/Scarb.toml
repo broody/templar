@@ -1,0 +1,17 @@
+[package]
+name = "templar_b2s_relation"
+version = "0.1.0"
+edition = "2024_07"
+description = "Templar's R0 spend relation over Blake2s notes, run directly in Cairo"
+
+[lib]
+
+[[target.executable]]
+name = "r0"
+function = "templar_b2s_relation::main"
+
+[dependencies]
+cairo_execute = "2.18.0"
+
+[dev-dependencies]
+cairo_test = "2.18.0"

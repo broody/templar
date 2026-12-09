@@ -33,7 +33,19 @@ commitment = H(NOTE, chain ‖ pool ‖ token ‖ amount ‖ inner)
 nullifier  = H(NF, nk ‖ commitment ‖ leaf_index)
 ```
 
-Each domain is a distinct versioned tag. The encoding is chosen for the compact [client proof](/architecture/proving):
+Each domain is a distinct versioned tag. Templar has two encodings, one for each [proving route](/architecture/proving).
+
+**Blake2s notes**, the direction since December 2026, use RFC 7693 BLAKE2s-256, which Cairo runs natively.
+
+| | Encoding |
+| --- | --- |
+| Hash `H` | BLAKE2s-256, with the domain in the personalisation field and `TMV1` plus the tree level in the salt |
+| Keyed domains | `AUTH` and `NK` are keyed by the spending secret, `NF` by `nk`, and the shadow-account identity handle by `ak` |
+| Felts (chain, pool, asset) | 32 bytes, little-endian |
+| Amount and leaf index | 16 and 4 bytes, little-endian |
+| Digests on chain | Two felts, the low and the high 128 bits; stored as `u256` |
+
+**M31 notes**, the pool deployed on Sepolia, are encoded for the compact client proof.
 
 | | Encoding |
 | --- | --- |

@@ -10,6 +10,8 @@ import { Flow } from '../../components/Flow'
 
 A wallet or app uses Templar through one package, `@templar/sdk`. Every format, key, hash, encryption and the client proof live in one Rust core, compiled to WebAssembly and shared with the native tools. The TypeScript layer only moves data: it syncs from a Starknet RPC node, stores state, talks to a prover server and submits transactions with [starknet.js](https://github.com/starknet-io/starknet.js).
 
+The SDK serves M31 notes, the format of the pool deployed on Sepolia. Templar is moving to Blake2s notes, which the device proves without a server ([proving](/architecture/proving)). Porting the SDK to them is a later phase.
+
 <Flow steps={[
   { title: 'Sync', detail: 'Download the pool’s events in bulk, rebuild the tree, decrypt the wallet’s notes, check the root.' },
   { title: 'Prove', detail: 'Plan the spend and prove it in a worker: about 6 seconds in a browser.' },

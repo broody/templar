@@ -1,0 +1,10 @@
+mod statement_vectors;
+mod test_statement;
+mod test_tree;
+mod test_pool_v4;
+mod test_routing_adapter;
+mod test_open_note;
+mod test_open_note_adversarial;
+mod test_open_note_e2e;
+mod test_hidden_asset_e2e;
+mod test_e2e;

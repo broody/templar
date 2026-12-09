@@ -1,0 +1,10 @@
+//! Templar's R0 spend relation over Blake2s notes, run directly in Cairo.
+pub mod blake;
+pub mod spend;
+
+/// Standalone executable entry point returning `[chain, pool, binding]` for one spend.
+#[executable]
+fn main(chain: felt252, data: Span<felt252>) -> Array<felt252> {
+    let [c, p, b] = spend::spend(chain, data);
+    array![c, p, b]
+}

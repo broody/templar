@@ -1,0 +1,22 @@
+[package]
+name = "prove-outis"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Proves a virtual-OS PIE on the small privacy path with the Outis striped prover (outis-wallet/proving outis-v0.3.1 = e0035ffc + striped commitments) and verifies it"
+publish = false
+
+# Path dependencies on a worktree of outis-wallet/proving at tag outis-v0.3.1 (8e5804af), the
+# revision the Outis prover v0.3.1 pins: proving e0035ffc, whose small-path root Sepolia verifies,
+# plus the striped prover. Cargo.lock is seeded from that worktree's lockfile.
+# Build: RUSTUP_TOOLCHAIN=nightly-2026-01-15 RUSTFLAGS="-C target-cpu=native"
+#        CARGO_TARGET_DIR=target/m31-small-path/prove-outis-target cargo build --release --offline
+[dependencies]
+privacy-prove = { path = "../../../target/proving-outis/crates/privacy_prove" }
+privacy_common = { path = "../../../target/proving-outis/crates/privacy_common" }
+privacy-circuit-verify = { path = "../../../target/proving-outis/crates/privacy_circuit_verify" }
+cairo-vm = { version = "3.2.0", features = ["extensive_hints", "mod_builtin"], default-features = false }
+serde_json = "1"
+
+[profile.release]
+debug = false

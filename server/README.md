@@ -7,6 +7,9 @@ runs the statement account on it in the virtual Starknet OS and proves that exec
 returns the proof and its facts for the wallet (or a relayer) to submit. It never sees keys,
 notes, amounts or membership paths, and it cannot change what a spend does. Anyone can run one.
 
+**M31 notes only.** This server wraps proofs for the M31 pool. Blake2s spends
+([`bench/b2s`](../bench/b2s/README.md)) are proved wholly on the device and don't use it.
+
 Design and threat model: [`docs/prover-server-spec.md`](../docs/prover-server-spec.md), reviewed
 in [`docs/reviews/prover-server-design-review.md`](../docs/reviews/prover-server-design-review.md).
 

@@ -1,26 +1,64 @@
 ---
 showAskAi: false
 title: Proving
-description: How a spend is proved. A compact client proof on the device, wrapped by a server into a native Starknet large proof, and a future device-side path.
+description: How a spend is proved. With Blake2s notes the device proves the whole spend itself; with M31 notes a compact client proof is wrapped by a server.
 ---
 
 import { Flow } from '../../components/Flow'
 
 # Proving
 
-Every spend needs a zero-knowledge proof that Starknet can verify natively, and the private
-witness (keys, notes, amounts, membership paths) must never leave the user's device. Templar
-meets both requirements by splitting the work. The device proves the payment rules in a compact
-circuit, and a wrapping server that never sees private data turns that proof into a Starknet large proof.
+Every spend needs a zero-knowledge proof that Starknet can verify natively. The private witness
+(keys, notes, amounts, membership paths) must never leave the user's device. Templar has two ways
+to meet both requirements, one for each note format.
 
-| | Device | Wrapping server |
+| | Blake2s notes | M31 notes |
 | --- | --- | --- |
-| Proves | A purpose-built arithmetic relation for the payment rules (R0 or P1) | The Cairo execution that verifies the client proof |
-| Output | A blinded client proof and its public statement | A Starknet large proof |
-| Cost | About 2–5 s and 0.3 GiB natively; browser-class | About 2 minutes and 28 GiB per proof |
-| Sees | Everything | Only the client proof and public data |
+| Status | The direction since December 2026; R0 and pool V4 built and reviewed, not deployed | Deployed on Sepolia |
+| Who proves | The device proves the whole spend | The device proves the payment rules; a server wraps that proof |
+| Proof | A native Starknet small proof | A native Starknet large proof |
+| Device cost | About 2.1 GiB and 5 s on a desktop (Outis prover) | About 0.3 GiB and 2–5 s, plus about 28 GiB and 2 minutes on the server |
+| Server | None | A wrapping server that sees only the client proof and public data |
 
-## Compact client proof, server wrapping
+## Blake2s notes: the device proves everything
+
+<Flow steps={[
+  { title: 'Device', detail: 'Witness → R0Statement account runs the spend rules → virtual OS → small proof.' },
+  { title: 'Starknet', detail: 'Native verification → routing adapter checks the account message → pool V4 rebuilds the binding and applies the spend.' },
+]} caption="No server takes part. The proof that leaves the device is a native Starknet proof." />
+
+Notes are hashed with BLAKE2s-256, which Cairo runs natively. So the wallet can run the spend
+rules directly in a Cairo **statement account**, `R0Statement`, with no separate circuit to verify.
+The wallet runs that account in the virtual OS and proves the execution itself, on Starknet's
+small proof path. STRK20 wallets prove their transactions the same way.
+
+The account checks ownership, membership, nullifiers, amount ranges, conservation, output
+commitments and the bound public data. It then sends one message, `[class hash, tag, chain, pool,
+binding]`. On chain, the routing adapter checks that the proof facts carry exactly that message,
+from the pinned statement account and class. The pool recomputes the binding from the
+transaction's own data.
+
+**Cost.** The proof's cost is set mostly by fixed work: the bootloader, and the OS hashing the
+statement's bytecode. The spend's own hashing is about 90 Blake2s compressions.
+
+| Measure | Result |
+| --- | --- |
+| Largest trace component | 2¹⁸ rows, for every spend shape |
+| Blake2s compressions in the proven run | 2,676 to 2,678; 3,276 would double the Blake part of the trace |
+| Outis prover, 18 threads | 2.12 GiB, 5.2 s |
+| Outis prover, 8 threads | 2.08 GiB, 6.7 s |
+| A STRK20 transaction on the same prover | 2.11 GiB |
+
+These are desktop measurements. No phone or browser has run the proof yet.
+
+**Privacy.** The witness sits in the Cairo trace that the device proves. Its privacy in the proof
+that leaves the device rests on StarkWare's recursion blinding, as it does for a STRK20
+transaction proved locally.
+
+**Built so far.** R0 runs over Blake2s notes, and pool V4 accepts its spends. Policy-note
+settlement (P1) still exists only for M31 notes. Code and measurements are in `bench/b2s/`.
+
+## M31 notes: compact client proof, server wrapping
 
 <Flow steps={[
   { title: 'Device', detail: 'Witness → compact relation (R0 or P1) → blinded client proof + public statement.' },
@@ -34,7 +72,7 @@ commitments, and the bound public data. The proof is blinded, so it hides the wi
 uploaded.
 
 The server receives the client proof and the public statement, never the witness. Inside a Cairo
-**statement account**, a **bridge** verifies the client proof, checks it is a proof of the pinned
+statement account, a **bridge** verifies the client proof, checks it is a proof of the pinned
 circuit, decodes the statement and emits a binding digest as a message. The server runs that
 account in the virtual OS and proves the execution as a **large proof** through Starknet's
 large-proof flow (v0.14.4), which proves block-sized transactions. On chain, the adapter checks the
@@ -47,39 +85,30 @@ data.
 | **P1** | [Policy-note](/architecture/policy-notes) settlement: one committed outcome of one policy note |
 
 **What the server can and cannot do.** It can refuse, delay or overcharge. It cannot make an
-invalid spend valid, change the bound outputs or withdrawals, or learn the witness: all validity
+invalid spend valid, change the bound outputs or withdrawals, or learn the witness. All validity
 rules live in the client proof, and the pool checks the binding itself. Anyone can run a wrapping
-server; availability is an operational concern, not a privacy one. Network metadata (IP address,
-timing) still needs separate protection.
+server, so availability is an operational concern, not a privacy one. Network metadata (IP
+address, timing) still needs separate protection.
 
 **Server cost.** The large-proof flow's smallest leaf is a Cairo trace of 2²⁵ rows, so each wrap
 costs about 2 minutes. Bounded-memory storage (commitment trees kept as coefficients, rebuilt for
 openings, FRI in batches) brings the peak from about 51 GiB to about 28 GiB with byte-identical
-proofs; an optional streamed mode reaches 22 GiB for about 20% more time.
+proofs. An optional streamed mode reaches 22 GiB for about 20% more time.
 
-## Why split the work
+What gates this route: the hiding argument for the compact client proof (one issue was found and
+fixed; the argument is still being qualified), independent review of the relations and bridges,
+public large-proof acceptance on Starknet, and final formats. See the [status page](/status).
 
-- **Device cost.** The client proof is small enough for browsers and phones. The general-machine
-  cost (Cairo instructions, lookup tables, OS state, recursion) moves to a server that never sees
-  private data.
-- **No trusted prover.** Unlike a hosted proving service that receives the witness, the server
-  wraps an already-private proof.
-- **One code line.** Client proof, bridge and large-proof wrapping build on StarkWare's current proving
-  stack.
+## Why Templar moved to Blake2s notes
 
-What still gates production: the hiding argument for the compact client proof (one issue was
-found and fixed; the argument is still being qualified), independent review of the relations and
-bridges, public large-proof acceptance on Starknet (the Sepolia gateway does not accept large-proof
-transactions yet), and final formats. See the [status page](/status).
+Templar measured three ways for the device to prove the whole spend itself, on the same prover.
 
-## Future: a faster device-side path
+| Route | Trace cells | Proof memory |
+| --- | --- | --- |
+| M31 notes: the compact proof, wrapped on the device | 570M | 7.95 GiB |
+| felt252 Poseidon notes, spend run directly in Cairo | 76.9M | 2.11 GiB |
+| Blake2s notes, spend run directly in Cairo | 78.9M | 2.09 GiB |
 
-Wrapping takes about 2 minutes. A wallet could skip the server by proving the whole Cairo pipeline
-itself and submitting a native Starknet small proof. Templar's earliest reference did this with a
-felt252 note format, but it needs gigabytes of memory, too much for phones and browsers, and a
-separate felt252 pool would split the anonymity set.
-
-The likeliest route is a device-side small proof over the same M31 pool, once Starknet allows
-native M31 arithmetic (the `qm31` libfuncs) in contracts. An experiment in
-`bench/m31-private-wrapper/qm31-opcode/` estimates an M31 spend at about 0.5M Cairo steps with
-native M31 arithmetic. This path is not implemented.
+Only a hash that Cairo runs natively brings the proof down to the size of a STRK20 transaction.
+Blake2s and felt252 Poseidon cost the same to prove, and Blake2s was chosen. A Blake2s pool is a
+new deployment, so its notes don't share an anonymity set with the M31 pool.

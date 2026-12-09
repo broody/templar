@@ -10,6 +10,9 @@ The client side of Templar's compact client-proof path: a Rust core compiled to 
 `proving` (private `broody/proving-private`, `templar/arithmetic-profile`), which carries an
 unreleased prover fix; releasing the package is gated on it (spec §13). Nothing is published.
 
+**M31 notes only.** This SDK builds compact client proofs for the M31 pool. It does not support
+the Blake2s notes and pool V4 in [`bench/b2s`](../bench/b2s/README.md).
+
 ## What it does
 
 - **Keys.** A 32-byte seed with a 24-word backup; per pool and account, spending, incoming and

@@ -7,6 +7,9 @@ selected by ADR-0018, push receiving selected by ADR-0021, and atomic
 [Compact client proofs with server wrapping](0024-compact-client-proofs-and-server-wrapping.md)
 are the accepted target architecture; ADR-0018's local pipeline remains the integration
 baseline until ADR-0024's hiding, review and format gates close.
+[ADR-0029](0029-blake2s-notes-proven-on-the-device.md) proposes replacing that target with Blake2s
+notes that the wallet proves entirely on its own device, with no wrapping server. Its first phase is
+built in [`bench/b2s`](../../bench/b2s/README.md).
 [`PLAN.md`](../../PLAN.md) retains the development roadmap and earlier analysis.
 
 ## Process
@@ -45,8 +48,9 @@ baseline until ADR-0024's hiding, review and format gates close.
 | [0021](0021-push-only-payments.md) | Push-only payments with reusable receiving addresses | **Accepted** — product and architecture; production integration and format review pending; return-note extension in [0023](0023-return-notes-and-adapter-compatibility.md) |
 | [0022](0022-controlled-push-payments.md) | Controlled push payments with exact transition approval | Accepted experimental architecture; real signatures and native Sepolia lifecycle validated; production integration pending |
 | [0023](0023-return-notes-and-adapter-compatibility.md) | Open notes (formerly return notes) with upstream-compatible external settlement | Accepted architecture; experimental reference and production qualification tracked separately; amended 2026-09-24 for the compact path and shadow accounts |
-| [0024](0024-compact-client-proofs-and-server-wrapping.md) | Compact private client proofs with server-side PROOF2 wrapping | Accepted architecture — R0 V2 verified end to end and live on Sepolia up to the gateway (PROOF2 not yet enabled); hiding, review and formats gate production |
+| [0024](0024-compact-client-proofs-and-server-wrapping.md) | Compact private client proofs with server-side PROOF2 wrapping | Accepted architecture — R0 V2 verified end to end and live on Sepolia up to the gateway (PROOF2 not yet enabled); hiding, review and formats gate production; would be superseded as the target by [0029](0029-blake2s-notes-proven-on-the-device.md) (proposed) |
 | [0025](0025-policy-notes.md) | Policy notes: bounded, capability-spent, controller-gated (supersedes 0022 once accepted) | Proposed — design and implementation reviewed; experimental, not deployed |
 | [0026](0026-account-bound-notes.md) | Account-bound notes for existing wallets, expiry and a permissionless M31 pool V3 | Proposed — design revision 4 (simplified); re-review math GO, protocol conditions applied |
 | [0027](0027-one-wallet-model.md) | One wallet model: remove account-bound notes, R0 V6, and key custody (a vault at launch, a Chrome extension later) | Proposed — would supersede 0026 decisions 1, 2, 4, 5 and parts of 6, withdraw 3, amend 7 and 8, and amend 0023's identity handle |
 | [0028](0028-deposit-admission-and-screening.md) | Deposit admission, sanctions screening and gated value entry | Proposed — would supersede 0003 and amend 0023 (allowlisted fair-value adapters); not implemented |
+| [0029](0029-blake2s-notes-proven-on-the-device.md) | Blake2s notes, proven on the device: R0 run directly in a Cairo statement account, pool V4, no wrapping server | Proposed — phase 1 (R0, pool V4) built, measured at 2.12 GiB and math-reviewed in `bench/b2s`; P1, SDK, Sierra 1.10 and a phone or browser run outstanding |

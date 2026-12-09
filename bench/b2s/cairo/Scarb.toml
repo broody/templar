@@ -1,0 +1,9 @@
+[workspace]
+members = ["relation", "statement"]
+
+[cairo]
+enable-gas = false
+allow-warnings = false
+
+[profile.contract.cairo]
+enable-gas = true

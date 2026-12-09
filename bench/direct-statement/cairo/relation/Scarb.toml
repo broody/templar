@@ -1,0 +1,18 @@
+[package]
+name = "templar_direct_relation"
+version = "0.1.0"
+edition = "2024_07"
+description = "The R0 spend relation proven directly in Cairo, with Blake2s or felt252 Poseidon note hashing (measurement prototype)"
+
+[lib]
+
+[[target.executable]]
+name = "blake"
+function = "templar_direct_relation::main_blake"
+
+[[target.executable]]
+name = "poseidon"
+function = "templar_direct_relation::main_poseidon"
+
+[dependencies]
+cairo_execute = "2.18.0"

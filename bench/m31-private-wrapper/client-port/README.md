@@ -17,6 +17,10 @@ submission was made. Circuit A has not had independent math review. See
 > with the unmodified upstream Cairo verifier. See [results/proving-stack/](results/proving-stack/README.md).
 > The numbers below are from the earlier pre-monorepo pins.
 
+**Blake2s notes.** The R0 relation in this directory has also been ported to Cairo over Blake2s
+notes, where it runs directly in the statement account with no client circuit. That port is in
+[`bench/b2s`](../../b2s/README.md).
+
 ## stwo-circuits client route
 
 The same membership relation also runs without TMPZK002 or circuit A, as a blinded

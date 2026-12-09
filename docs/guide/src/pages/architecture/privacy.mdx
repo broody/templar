@@ -16,7 +16,7 @@ Templar is based on [StarkWare's starknet-privacy](https://github.com/starkware-
 | --- | --- |
 | Mandatory auditor | No global auditor key or mandatory viewing-key disclosure. Incoming and full viewing capabilities are shared only by the user. |
 | Deposit screening | A deposit waits as pending until a list provider admits it, after sanctions screening and a short hold that is longer for large deposits. The provider sees only public deposit data: the funding address, asset and amount. It cannot touch notes already in the pool, and a pending deposit can always be refunded to its sender. Value from DeFi enters only through allowlisted adapters that cap proceeds at fair value. |
-| Proving operator entrusted with private inputs | The holder proves on their own device. A wrapping server, which anyone can run, receives only an already zero-knowledge proof and public data, never the witness, and learns nothing about who spends. |
+| Proving operator entrusted with private inputs | The holder proves on their own device. With Blake2s notes, no server takes part in proving. With M31 notes, a wrapping server, which anyone can run, receives only an already zero-knowledge proof and public data, never the witness, and learns nothing about who spends. |
 
 Screening applies only when value enters the pool. Spending ordinary notes needs no auditor, screener, or controller approval. Starknet verification, token behavior, pool configuration, and the list provider's admission decisions remain part of the trust model. The [upstream comparison](/comparison) explains the corresponding hosted services and contract roles.
 
@@ -61,6 +61,8 @@ A compromise of the long-lived decryption key exposes historical ciphertexts enc
 The payer already knows the payment it made, and the recipient learns its contents. Either can disclose that information. The selected proof pipeline protects private witness information from public verification; it does not make counterparties forget what they know.
 
 The wallet must protect secrets at rest and keep witnesses local. Sending a plaintext witness to a remote prover exposes it to that service even if the resulting proof is zero knowledge. Templar therefore requires the client proof itself to be zero knowledge before upload: recursion or wrapping cannot hide what the uploaded proof already leaks. That hiding argument is still being qualified; one issue has been found and fixed.
+
+With Blake2s notes the device proves the whole spend, so only the final Starknet proof leaves it. The witness sits in the Cairo trace that proof covers. Its privacy then rests on StarkWare's recursion blinding, as it does for a STRK20 transaction proved locally.
 
 Payload integrity is checked against pool state, but correct encryption is not proved. A malformed intended payment must not be credited merely because a transaction succeeded. Sealed-box encryption also does not authenticate sender identity.
 

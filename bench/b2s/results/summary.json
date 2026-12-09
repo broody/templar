@@ -1,0 +1,162 @@
+{
+ "date": "2026-12-09",
+ "code": "working copy commit 4ed22d0 (statement unchanged since 55b2ff3)",
+ "r0statement_casm_felts": 4692,
+ "pool_v4_casm_felts": 36865,
+ "routing_adapter_casm_felts": 12358,
+ "virtual_os": {
+  "os": "sequencer 625929ac",
+  "shapes": {
+   "transfer": {
+    "max_log_size": 18,
+    "blake_compressions": 2676,
+    "poseidon_instances": 126,
+    "base_trace_cells": 78904864,
+    "os_steps": 109042,
+    "message_ok": true
+   },
+   "single": {
+    "max_log_size": 18,
+    "blake_compressions": 2676,
+    "poseidon_instances": 126,
+    "base_trace_cells": 78904864,
+    "os_steps": 109003,
+    "message_ok": true
+   },
+   "one-out": {
+    "max_log_size": 18,
+    "blake_compressions": 2676,
+    "poseidon_instances": 126,
+    "base_trace_cells": 78904864,
+    "os_steps": 109039,
+    "message_ok": true
+   },
+   "partial": {
+    "max_log_size": 18,
+    "blake_compressions": 2676,
+    "poseidon_instances": 126,
+    "base_trace_cells": 78904864,
+    "os_steps": 109030,
+    "message_ok": true
+   },
+   "full": {
+    "max_log_size": 18,
+    "blake_compressions": 2676,
+    "poseidon_instances": 126,
+    "base_trace_cells": 78904864,
+    "os_steps": 109033,
+    "message_ok": true
+   },
+   "invoke": {
+    "max_log_size": 18,
+    "blake_compressions": 2676,
+    "poseidon_instances": 126,
+    "base_trace_cells": 78904864,
+    "os_steps": 109029,
+    "message_ok": true
+   },
+   "shadow": {
+    "max_log_size": 18,
+    "blake_compressions": 2678,
+    "poseidon_instances": 126,
+    "base_trace_cells": 78904864,
+    "os_steps": 109099,
+    "message_ok": true
+   },
+   "nft": {
+    "max_log_size": 18,
+    "blake_compressions": 2676,
+    "poseidon_instances": 126,
+    "base_trace_cells": 78904864,
+    "os_steps": 108960,
+    "message_ok": true
+   },
+   "collect-invoke": {
+    "max_log_size": 18,
+    "blake_compressions": 2676,
+    "poseidon_instances": 126,
+    "base_trace_cells": 78904864,
+    "os_steps": 109037,
+    "message_ok": true
+   },
+   "boundary": {
+    "max_log_size": 18,
+    "blake_compressions": 2676,
+    "poseidon_instances": 126,
+    "base_trace_cells": 78904864,
+    "os_steps": 109044,
+    "message_ok": true
+   }
+  }
+ },
+ "outis_prover": {
+  "prover": "outis-wallet/proving outis-v0.3.1",
+  "cap": "32 GiB cgroup, no swap",
+  "runs": {
+   "shadow-18": {
+    "case": "shadow",
+    "threads": 18,
+    "peak_rss_kib": 2221904,
+    "peak_gib": 2.12,
+    "changed_output_rejected": true,
+    "flipped_byte_rejected": true,
+    "proof_bytes": 230362,
+    "prove_seconds": 5.151629129,
+    "truncated_rejected": true,
+    "valid": true,
+    "verify_seconds": 0.09755885
+   },
+   "transfer-18": {
+    "case": "transfer",
+    "threads": 18,
+    "peak_rss_kib": 2203712,
+    "peak_gib": 2.1,
+    "changed_output_rejected": true,
+    "flipped_byte_rejected": true,
+    "proof_bytes": 230224,
+    "prove_seconds": 5.172090388,
+    "truncated_rejected": true,
+    "valid": true,
+    "verify_seconds": 0.099701126
+   },
+   "shadow-8": {
+    "case": "shadow",
+    "threads": 8,
+    "peak_rss_kib": 2178176,
+    "peak_gib": 2.08,
+    "changed_output_rejected": true,
+    "flipped_byte_rejected": true,
+    "proof_bytes": 230362,
+    "prove_seconds": 6.659951822,
+    "truncated_rejected": true,
+    "valid": true,
+    "verify_seconds": 0.097737551
+   }
+  }
+ },
+ "pool_gas_frontier": {
+  "erc20_deposit": 3770473,
+  "nft_deposit": 3722986,
+  "transfer": 3073067,
+  "withdrawal": 4301174,
+  "invoke": 8840050,
+  "path32": 430524
+ },
+ "tests": {
+  "check_py": "47 passed",
+  "snforge": "181 passed"
+ },
+ "standalone_steps": {
+  "transfer": 19665,
+  "single": 19626,
+  "one-out": 19662,
+  "partial": 19654,
+  "full": 19657,
+  "invoke": 19653,
+  "shadow": 19729,
+  "nft": 19583,
+  "collect-invoke": 19660,
+  "boundary": 19668
+ },
+ "standalone_steps_note": "scarb execute of the r0 executable; the relation is unchanged from 60f1b00 to 4ed22d0"
+}

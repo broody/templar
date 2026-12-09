@@ -1,0 +1,23 @@
+[package]
+name = "templar_direct_pool"
+version = "0.1.0"
+edition = "2024_07"
+description = "Measurement pools for the direct statement: the same pool work over Blake2s or felt252 Poseidon notes"
+
+[dependencies]
+starknet = "2.18.0"
+templar_direct_relation = { path = "../cairo/relation" }
+
+[dev-dependencies]
+snforge_std = "0.63.0"
+assert_macros = "2.18.0"
+
+[[target.starknet-contract]]
+sierra = true
+casm = true
+
+[scripts]
+test = "snforge test"
+
+[tool.snforge]
+max_n_steps = 100000000

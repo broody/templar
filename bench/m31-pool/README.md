@@ -4,6 +4,11 @@
 measured against the reference felt252 pool in the same harness. Both pools do the same state
 work: the same guards, 256-root history, nullifier set, delivery digests and events.
 
+**Blake2s notes.** This directory's pool V3 has been ported to Blake2s notes as pool V4, in
+[`bench/b2s/pool`](../b2s/README.md). Its tree writes a frontier slot only for a complete left
+node. In the Blake2s measurement pool, that rule cut a call's gas by 42–63% against
+`tree_v3.cairo`'s rule, with the same roots.
+
 ## Result
 
 Per call on a warm pool. L2 gas is measured in-test around the call, which agrees with

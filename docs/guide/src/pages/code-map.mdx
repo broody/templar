@@ -1,7 +1,7 @@
 ---
 showAskAi: false
 title: Code map
-description: "Where each part of Templar lives: the client relations, bridges, pool, wallet and wrapping server."
+description: "Where each part of Templar lives: the Blake2s relation and pool, and the M31 client relations, bridges, pool, wallet and wrapping server."
 ---
 
 # Code map
@@ -9,6 +9,19 @@ description: "Where each part of Templar lives: the client relations, bridges, p
 Paths are relative to the repository root. They identify source responsibilities rather than
 installation steps; the repository README has the commands to build and test them. The primary
 packages under `packages/` have not yet adopted these formats.
+
+## Blake2s notes
+
+| Path | Responsibility | Read alongside |
+| --- | --- | --- |
+| `bench/b2s/cairo/relation/src/blake.cairo` | The Blake2s note suite: domains, keyed modes, encodings, the tree node | [Notes & ownership](/architecture/notes) |
+| `bench/b2s/cairo/relation/src/spend.cairo` | The R0 relation run directly in Cairo: every R0 V6 rule, returning `[chain, pool, binding]` | [Proofs & verification](/architecture/proofs) |
+| `bench/b2s/cairo/statement/` | `R0Statement`, the statement account the device proves: prove-only validation, the caller check, one message | [Proving](/architecture/proving) |
+| `bench/b2s/pool/src/pool_v4.cairo`, `tree.cairo`, `routing_adapter.cairo` | Pool V4: pool V3's rules over 256-bit digests, the tree with complete-node frontier slots, the routing adapter | [Pool state](/architecture/state) |
+| `bench/b2s/reference.py`, `check.py` | The independent `hashlib` reference, and the standalone checks of the relation against it | |
+| `bench/b2s/pool/src/tests/` | Pool V4 tests: every spend shape from deposit to spend, the real statement against the adapter, open notes, NFTs | |
+
+The sections below cover M31 notes, the format of the pool deployed on Sepolia.
 
 ## Client side
 
@@ -58,9 +71,9 @@ packages under `packages/` have not yet adopted these formats.
 
 The first, full client-side reference (a felt252 note format proved on the device as a small proof) is
 archived with its Sepolia evidence in `bench/push-e2e/`, `bench/controlled-push-e2e/`,
-`bench/return-note-e2e/` and `bench/bounded-memory/`. It is no longer maintained; a device-side
-path is [future work](/architecture/proving#future-a-faster-device-side-path). The
-`bench/m31-private-wrapper/qm31-opcode/` experiment measures what native M31 arithmetic would buy it.
+`bench/return-note-e2e/` and `bench/bounded-memory/`. It is no longer maintained. Templar returned
+to proving on the device with Blake2s notes ([why](/architecture/proving#why-templar-moved-to-blake2s-notes)).
+The measurements behind that choice are in `bench/m31-small-path/` and `bench/direct-statement/`.
 
 ## Specifications
 

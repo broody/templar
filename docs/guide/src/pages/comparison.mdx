@@ -16,7 +16,7 @@ This comparison describes upstream source at [commit `b40bf10`](https://github.c
 
 Both are token pools on Starknet with private note ownership, nullifiers to prevent reuse, off-chain computation, and public settlement. Both use Cairo, Poseidon-based derivations, and native proof verification with proof facts connecting a proven virtual execution to contract actions. Upstream describes this division in its [architecture overview](https://github.com/starkware-libs/starknet-privacy/blob/b40bf109c8e5b97d9d6e8ec6db48b16b9d10a106/README.md#architecture).
 
-Templar proves on the user's device: a compact client proof that a server wraps into a Starknet large proof without seeing the witness ([proving](/architecture/proving)). The key privacy distinction here is **who receives the private inputs before proving**. A zero-knowledge proof can hide a witness from public observers while the service generating that proof still sees it.
+Templar proves on the user's device ([proving](/architecture/proving)). With Blake2s notes, the direction since December 2026, the device proves the whole spend as a native Starknet proof. With M31 notes, the format of the pool deployed on Sepolia, a server wraps the device's compact client proof into a Starknet large proof without seeing the witness. The key privacy distinction here is **who receives the private inputs before proving**. A zero-knowledge proof can hide a witness from public observers while the service generating that proof still sees it.
 
 ## Trust and data access
 
@@ -24,7 +24,7 @@ Templar proves on the user's device: a compact client proof that a server wraps 
 | --- | --- | --- |
 | Auditor | Viewing-key registration encrypts the user's private viewing key to a configured auditor key. | No global auditor key or mandatory auditor disclosure path. |
 | Deposit screening | Regular pool deposits require a screener attestation; open-note funding uses configured screening policies. | Deposits wait as pending until a list provider admits them, after sanctions screening and a hold; a pending deposit can always be refunded to its sender. DeFi proceeds enter only through allowlisted fair-value adapters. |
-| Proving | The documented SDK flow sends private invocation inputs to a proving service. | The holder proves locally. The wrapping server, which anyone can run, receives only an already zero-knowledge client proof. |
+| Proving | The documented SDK flow sends private invocation inputs to a proving service. | The holder proves locally. With Blake2s notes no server is involved. With M31 notes, the wrapping server, which anyone can run, receives only an already zero-knowledge client proof. |
 | Discovery | The supplied discovery service accepts per-request decryption keys and returns decrypted results. | Recipients download encrypted public outputs and decrypt locally; full viewers track spent status. Scalable private synchronization remains unqualified. |
 | Administrative authority | Role-based governors, pausing, and contract replaceability are present. | The owner can change verifiers, adapter and anonymizer allowlists behind a timelock, and the list provider decides deposit admission. Configuration trust remains. |
 
@@ -80,7 +80,7 @@ For Templar's side of the comparison, see [notes and ownership](/architecture/no
 
 ## What the trade-offs mean for developers
 
-**More work moves to the client.** Local proving removes the need to entrust a proving service with the witness, but the user's device must supply the compute and memory. The client proof takes about 2–5 seconds and 0.3 GiB, with the heavy large-proof wrapping (about 2 minutes, 28 GiB) moved to a server that never sees private data. Physical device and browser qualification of complete payments remain open. There is no matched upstream benchmark, so these figures do not establish a speed or cost advantage. [Measurement scope](/status).
+**More work moves to the client.** Local proving removes the need to entrust a proving service with the witness, but the user's device must supply the compute and memory. With Blake2s notes the device proves the whole spend in about 2.1 GiB and 5 seconds on a desktop. With M31 notes the client proof takes about 2–5 seconds and 0.3 GiB, and the heavy large-proof wrapping (about 2 minutes, 28 GiB) moves to a server that never sees private data. Physical device and browser qualification of complete payments remain open. There is no matched upstream benchmark, so these figures do not establish a speed or cost advantage. [Measurement scope](/status).
 
 **Receiving uses public encrypted history.** Templar publishes encrypted openings with funded commitments. Recipients can receive offline and recover from seed plus history. The wallet must authenticate and synchronize that history efficiently; the current small-pool scanner is not a scalable private discovery service. Upstream supplies channel-based discovery infrastructure, and its SDK can open channels automatically as part of preparing a payment. Channels therefore do not inherently require a separate user-visible handshake.
 
