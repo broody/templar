@@ -10,6 +10,10 @@ description = "Templar's R0 spend relation over Blake2s notes, run directly in C
 name = "r0"
 function = "templar_b2s_relation::main"
 
+[[target.executable]]
+name = "p1"
+function = "templar_b2s_relation::policy_main"
+
 [dependencies]
 cairo_execute = "2.18.0"
 

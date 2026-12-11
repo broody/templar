@@ -13,7 +13,7 @@ priorities" are the earlier M31 track, kept as a record. The M31 pool stays depl
 Phase 1 is done, in [`bench/b2s`](bench/b2s/README.md).
 - The R0 relation runs directly in the `R0Statement` account. Pool V4 and the routing adapter
   are built.
-- 47 standalone checks pass, and 204 pool tests pass after B1.
+- 149 standalone checks and 284 pool tests pass with the B2 relation and pool path.
 - A Math Reviewer found no Critical, High or Medium issues.
 - The proof is at 2¹⁸ and 2.12 GiB on the Outis prover, on a desktop.
 
@@ -109,7 +109,7 @@ Templar post-quantum secure (PQS).
   transfer costs about 565,000 more L2 gas than before B1. The independent review found no defect
   in the contract code and gave CONDITIONAL GO for test gaps, which are closed
   (`bench/b2s/README.md`, "Review").
-- [ ] **B2. Port policy notes (P1).** A P1 statement in Cairo, `apply_policy_spend` in pool V4, the
+- [x] **B2. Port policy notes (P1).** A P1 statement in Cairo, `apply_policy_spend` in pool V4, the
   escrow, the tests and a Math Reviewer pass. P1 also has to add these to the wallet formats
   (formats spec §10.9, question 3):
   - The standard refund note needs a nonce and tag derived from the policy nonce. The refund
@@ -121,6 +121,16 @@ Templar post-quantum secure (PQS).
     months later, or never.
   **Done when:** P1 settles through pool V4 from deposit to refund in tests, and the review has no
   open High or Medium finding.
+  A Blake2s design draft is in `docs/policy-note-b2s-spec.md`. Its first math review allows
+  relation and pool implementation to proceed with conditions. Split recovery checks a candidate
+  amount against the authenticated leaf. The P1 relation and statement account have an independent
+  math review. Pool settlement and escrow are implemented and independently reviewed. The wallet
+  reference implements seed recovery and has a math GO. The owner accepted the conservative
+  outcome scan starts on 2026-12-11: a contact scans from the latest note checkpoint strictly
+  before its contact checkpoint's block, and a change channel scans from leaf 0. Claude's
+  integration review passed: every suite is green, and five deliberate breaks of policy settlement
+  are each caught. Codex implemented B2, and Claude reviewed it. Still unmeasured: the full
+  virtual-OS compression count of a policy spend, for B3 or C1.
 - [ ] **B3. Build with Sierra 1.10 and the accepted OS.** Build with Scarb 2.22 or later. Rerun
   the OS runs on the virtual OS that Sepolia's gateway accepts, and again on 0.14.5.
   **Done when:** every spend shape still fits 2¹⁸ (at most 3,276 Blake2s compressions).

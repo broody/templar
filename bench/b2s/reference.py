@@ -131,6 +131,198 @@ class Blake:
         return v
 
 
+class PolicyBlake(Blake):
+    """Draft P1 hash primitives. These do not implement or validate the P1 relation."""
+
+    DOMAINS = {
+        **Blake.DOMAINS,
+        'PNK': b'TMPLPNK_',
+        'PRECV': b'TMPLPRCV',
+        'POLICY': b'TMPLPOLI',
+        'OUTCOME': b'TMPLOUTC',
+        'OREST': b'TMPLORES',
+        'POLICY_ID': b'TMPLPLID',
+    }
+    KEYED = Blake.KEYED | {'PNK'}
+
+    @classmethod
+    def pnk(cls, cap):
+        return cls.h('PNK', key=cls.b(cap))
+
+    @classmethod
+    def precv(cls, pnk, policy):
+        return cls.h('PRECV', cls.b(pnk) + cls.b(policy))
+
+    @classmethod
+    def orest(cls, o1, o2, o3):
+        return cls.h('OREST', cls.b(o1) + cls.b(o2) + cls.b(o3))
+
+    @classmethod
+    def policy(cls, controller, controller_class, handle, deadline, salt, o0, orest):
+        msg = (b'\x01\x01' + cls.b(controller) + cls.b(controller_class)
+               + cls.b(handle) + cls.b(deadline, 8) + cls.b(salt) + cls.b(o0) + cls.b(orest))
+        return cls.h('POLICY', msg)
+
+    @classmethod
+    def outcome(cls, kind, not_before, outputs, recipient, amount):
+        if len(outputs) != 2:
+            raise ValueError('an outcome must have two output slots')
+        msg = cls.b(kind, 1) + cls.b(not_before, 8)
+        for active, receiver, rho, value, delivery in outputs:
+            msg += (cls.b(active, 1) + cls.b(receiver) + cls.b(rho)
+                    + cls.b(value, 16) + cls.b(delivery))
+        msg += cls.b(recipient) + cls.b(amount, 16)
+        return cls.h('OUTCOME', msg)
+
+    @classmethod
+    def policy_id(cls, chain, pool, token, amount, policy):
+        msg = cls.b(chain) + cls.b(pool) + cls.b(token) + cls.b(amount, 16) + cls.b(policy)
+        return cls.h('POLICY_ID', msg)
+
+
+def policy_witness(shape, rng):
+    """Build a reproducible P1 witness for a policy outcome shape."""
+    digest = lambda: PolicyBlake.random(rng)
+    out = lambda amount: (1, digest(), digest(), amount, rng.randrange(1, P))
+    zero = (0, 0, 0, 0, 0)
+    index, kind, before, x, recipient, withdrawal = 1, 1, 7, 0, 0, 0
+    amount = 100
+    if shape == 'refund':
+        index, before, outputs = 0, 0, [out(amount), zero]
+    elif shape == 'fixed':
+        outputs = [out(40), out(60)]
+    elif shape == 'withdrawal':
+        recipient, withdrawal, outputs = 123, amount, [zero, zero]
+    elif shape == 'partial':
+        recipient, withdrawal, outputs = 123, 40, [out(60), zero]
+    elif shape in ('split', 'split-all'):
+        index, kind, x = 2, 2, 40 if shape == 'split' else amount
+        outputs = [out(0), out(0)]
+    elif shape == 'slot3':
+        index, outputs = 3, [out(amount), zero]
+    elif shape == 'boundary':
+        amount = 2**128 - 1
+        index, outputs = 3, [out(amount), zero]
+    else:
+        raise ValueError('unknown policy shape')
+    witness = {
+        'chain': CHAIN, 'pool': 99, 'token': 88, 'controller': 77, 'class': 66,
+        'handle': 55, 'deadline': 1000, 'index': index, 'kind': kind,
+        'not_before': before, 'x': x, 'data': 44, 'recipient': recipient,
+        'withdrawal': withdrawal, 'cap': digest(), 'rho': digest(), 'amount': amount,
+        'position': rng.randrange(2**32), 'salt': digest(),
+        'slots': [digest() for _ in range(4)], 'rest': digest(), 'outputs': outputs,
+        'siblings': [digest() for _ in range(32)],
+    }
+    if shape == 'boundary':
+        witness.update(chain=P - 4, pool=2**251 - 1, token=2**251 - 2, controller=2**251 - 3,
+                       **{'class': P - 1}, handle=P - 2, data=P - 3,
+                       deadline=2**64 - 1, not_before=2**64 - 1, position=2**32 - 1)
+    return witness
+
+
+def policy_calldata(w):
+    enc = Blake.encode
+    result = [w[k] for k in ('pool', 'token', 'controller', 'class', 'handle', 'deadline',
+                              'index', 'kind', 'not_before', 'x', 'data', 'recipient', 'withdrawal')]
+    result += [*enc(w['cap']), *enc(w['rho']), w['amount'], w['position'], *enc(w['salt'])]
+    for slot in w['slots']:
+        result += enc(slot)
+    result += enc(w['rest'])
+    for active, receiver, rho, amount, delivery in w['outputs']:
+        result += [active, *enc(receiver), *enc(rho), amount, delivery]
+    for sibling in w['siblings']:
+        result += enc(sibling)
+    return result
+
+
+def policy_statement_vectors_cairo():
+    witness = policy_witness('refund', random.Random(0x5031))
+    data = policy_calldata(witness)
+    binding = policy_expected(witness)[2]
+    values = '\n'.join(f'        {value},' for value in data)
+    return (f'//! Generated P1 statement vector.\n'
+            f'pub const CHAIN: felt252 = {witness["chain"]};\n'
+            f'pub const POOL: felt252 = {witness["pool"]};\n'
+            f'pub const BINDING: felt252 = {binding};\n'
+            f'pub fn calldata() -> Array<felt252> {{\n    array![\n{values}\n    ]\n}}\n')
+
+
+def policy_expected(w):
+    """Validate a P1 witness and independently compute the bound public statement."""
+    b = PolicyBlake
+    chain, pool, token = w['chain'], w['pool'], w['token']
+    if not (0 < chain < P and 0 < pool < 2**251 and 0 < token < 2**251):
+        raise ValueError('context')
+    if not all(0 <= w[k] < 2**251 for k in ('controller', 'recipient')):
+        raise ValueError('address')
+    if not all(0 <= w[k] < P for k in ('class', 'handle', 'data')):
+        raise ValueError('felt')
+    if not all(0 <= w[k] < 2**64 for k in ('deadline', 'not_before')):
+        raise ValueError('block')
+    if not (0 < w['cap'] < 2**256 and 0 < w['rho'] < 2**256 and 0 < w['amount'] < 2**128):
+        raise ValueError('input')
+    if not (0 <= w['position'] < 2**32 and len(w['siblings']) == 32):
+        raise ValueError('path')
+    if not all(0 <= d < 2**256 for d in [w['salt'], w['rest'], *w['slots'], *w['siblings']]):
+        raise ValueError('digest')
+    index, kind, x = w['index'], w['kind'], w['x']
+    if index not in range(4) or kind not in (1, 2) or not 0 <= x < 2**128:
+        raise ValueError('selection')
+    if not 0 <= w['withdrawal'] < 2**128 or bool(w['recipient']) != bool(w['withdrawal']):
+        raise ValueError('withdrawal')
+    if len(w['outputs']) != 2:
+        raise ValueError('outputs')
+    for active, receiver, rho, amount, delivery in w['outputs']:
+        if active not in (0, 1) or not (0 <= receiver < 2**256 and 0 <= rho < 2**256):
+            raise ValueError('output')
+        if not (0 <= amount < 2**128 and 0 <= delivery < P):
+            raise ValueError('output')
+        if active:
+            if not receiver or not rho or not delivery or (amount == 0) != (kind == 2):
+                raise ValueError('active output')
+        elif receiver or rho or amount or delivery:
+            raise ValueError('inactive output')
+    o0, o1 = w['outputs']
+    if index == 0 and (kind != 1 or w['not_before'] != 0 or not o0[0] or w['withdrawal']):
+        raise ValueError('refund')
+    if kind == 2:
+        if not o0[0] or not o1[0] or w['withdrawal'] or not 0 < x <= w['amount']:
+            raise ValueError('split')
+        amounts = [x, w['amount'] - x]
+    else:
+        if x or not (o0[0] or o1[0] or w['withdrawal']):
+            raise ValueError('fixed')
+        if o0[3] + o1[3] + w['withdrawal'] != w['amount']:
+            raise ValueError('conservation')
+        amounts = [o0[3], o1[3]]
+    chosen = b.outcome(kind, w['not_before'], w['outputs'], w['recipient'], w['withdrawal'])
+    slots = list(w['slots'])
+    slots[index] = chosen
+    rest = w['rest'] if index == 0 else b.orest(*slots[1:])
+    policy = b.policy(w['controller'], w['class'], w['handle'], w['deadline'], w['salt'], slots[0], rest)
+    pnk = b.pnk(w['cap'])
+    cm = b.note(chain, pool, token, w['amount'], b.inner(b.precv(pnk, policy), w['rho']))
+    root = climb(cm, w['position'], w['siblings'])
+    nf = b.nullifier(pnk, cm, w['position'])
+    if not nf:
+        raise ValueError('zero nullifier')
+    pid = b.policy_id(chain, pool, token, w['amount'], policy)
+    cms, deliveries = [], []
+    for j, (active, receiver, rho, _, delivery) in enumerate(w['outputs']):
+        publish = bool(active) and (kind != 2 or amounts[j] != 0)
+        cms.append(b.note(chain, pool, token, amounts[j], b.inner(receiver, rho)) if publish else 0)
+        deliveries.append(delivery if publish else 0)
+        if bool(cms[-1]) != bool(deliveries[-1]):
+            raise ValueError('commitment and delivery')
+    enc = b.encode
+    binding = [short('TMP1_BIND_B2S'), chain, pool, token, *enc(root), *enc(nf),
+               *enc(cms[0]), *enc(cms[1]), *deliveries, w['recipient'], w['withdrawal'],
+               w['controller'], w['class'], w['handle'], *enc(pid), w['deadline'],
+               w['not_before'], index, kind, x, w['data']]
+    return [chain, pool, rp.poseidon_hash_span(binding)]
+
+
 def sparse_paths(leaves, rng):
     """Build Merkle siblings for `leaves` [(position, leaf)] in one sparse depth-32 tree."""
     known = dict(leaves)

@@ -15,6 +15,8 @@ Status: **draft, revision 3.** This is TODO A3, under
 - **B1 is built and reviewed** in `bench/b2s` (2026-12-11), as §11 lists. The code follows this
   spec's names, field orders and formulas with no deviation. Where a §12 test had to adapt to
   snforge or Starknet limits, §12 says how.
+- **B2 is experimental.** Section 5.4 describes the P1 settlement path. Section 11.1 lists its
+  changes. This status does not claim that B2 has completed testing or review.
 
 This spec has two layers:
 - **As built.** Pool V4 and its routing adapter as they stand in [`bench/b2s/pool`](../bench/b2s/pool),
@@ -28,8 +30,8 @@ Out of scope:
 - **The R0 relation and `R0Statement`.** They are specified in
   [`bench/b2s/README.md`](../bench/b2s/README.md) and don't change. The relation sees only
   delivery digests, never the bytes behind them.
-- **Policy notes (P1).** B2 adds `apply_policy_spend` and amends this spec. Section 7.4 states the
-  rule P1 must follow.
+- **The P1 relation and wallet.** The policy relation and wallet formats are specified in
+  [policy-note-b2s-spec.md](policy-note-b2s-spec.md). Section 5.4 covers their pool interface.
 - **Deposit admission and screening** ([ADR-0028](adr/0028-deposit-admission-and-screening.md)).
   This spec covers deposits as built in `bench/b2s`. Section 13 notes what admission changes for
   the accumulators.
@@ -43,10 +45,12 @@ Out of scope:
 | `pool_v4.cairo` | `PoolV4`: deposits, spends, executions, governance, events and views |
 | `spend.cairo` | The `Spend` struct, the delivery digest and the spend binding |
 | `open_note.cairo` | Execution intents, open-note destinations and shadow identity commitments |
+| `policy.cairo` | The P1 settlement statement, its binding and controller authorization |
+| `policy_escrow.cairo` | The immutable reference escrow controller |
 | `assets.cairo` | Asset standards and NFT asset identifiers |
 | `tree.cairo` | The depth-32 Blake2s tree and its root window |
 | `digest.cairo` | Digest encoding and the note commitment |
-| `routing_adapter.cairo` | The routing adapter in the pool's R0 verifier slot |
+| `routing_adapter.cairo` | Routing adapters for the pool's R0 and P1 verifier slots |
 
 All paths are under `bench/b2s/pool/src/`.
 
@@ -75,7 +79,7 @@ Renaming a variable or an event, or reordering an event's fields, breaks every w
 | Variable | Type | Purpose | Wallets prove it |
 |---|---|---|---|
 | `owner`, `pending_owner` | `ContractAddress` | Two-step ownership | |
-| `verifiers` | `Map<felt252, ContractAddress>` | The R0 verifier (kind `'R0'`) | |
+| `verifiers` | `Map<felt252, ContractAddress>` | The R0 and P1 verifiers (kinds `'R0'` and `'P1'`) | |
 | `pending_values`, `pending_etas` | `Map<felt252, …>` | Timelocked proposals | |
 | `expiry_window`, `quantum`, `timelock` | `u64` | `E`, `Q` and `T` | |
 | `nullifiers` | `Map<u256, bool>` | Spent nullifiers | |
@@ -146,6 +150,19 @@ RecipientRegistered { #[key] address: ContractAddress, contact_count: u64, commi
 ContactPublished    { contact_index: u64, record: Span<felt252> }
 ```
 
+B2 adds `PolicySettled`:
+
+```text
+PolicySettled { nullifier: felt252, controller: ContractAddress, handle: felt252,
+                policy_id: felt252, outcome: u8, x: u128, first_index: u64,
+                by_controller: bool }
+```
+
+Its nullifier and policy identifier are the Poseidon keys defined in §5.4. `first_index` is the
+leaf count before the settlement. It is the first published note's index if the settlement
+publishes a note. It does not designate a leaf for a withdrawal-only settlement. Indexers read
+the event from the pool's address only.
+
 - `position` is the event's 0-based place in its own stream. Notes and contacts already carry
   theirs (`index` and `contact_index`).
 - `address` is a key, so a payer can fetch one entry by address with `starknet_getEvents`.
@@ -186,7 +203,7 @@ The pool receives NFTs by safe transfer, with no approval. The hooks `on_erc721_
 
 ### 5.1 Checks on every spend
 
-`verify_spend` (in `pool_v4.cairo`) runs these checks for both spend entry points:
+`verify_spend` (in `pool_v4.cairo`) runs these checks for both R0 spend entry points:
 1. The spend's chain is the transaction's chain, and its pool is this contract.
 2. `valid_until` is nonzero, not in the past, a multiple of `Q`, and at most `E + Q` blocks
    ahead.
@@ -235,6 +252,68 @@ its proceeds ([open-note-spec.md](open-note-spec.md)). The rules, from `pool_v4.
   for each in leaf order. It then emits one `OpenNoteFunded` per funded note.
 
 The nullifiers are marked and emitted before the external call. The notes are appended after it.
+
+### 5.4 Policy spends (B2)
+
+`apply_policy_spend(spend, data, ciphertexts, proof)` settles one P1 policy note. Its relation,
+outcome rules and Blake2s encodings are in [policy-note-b2s-spec.md](policy-note-b2s-spec.md).
+The pool takes the gate and lock before checking the settlement. The lock remains held across
+the controller call, note publication and payout.
+
+The statement's token is the asset identifier and is nonzero even when there is no withdrawal.
+The chain must equal the transaction chain. The pool must be this contract. The token must be
+below `2^251`. The root, nullifier, both commitments and policy identifier use the two-felt
+digest encoding of §2. The public binding is:
+
+```text
+Poseidon('TMP1_BIND_B2S', chain, pool, token, root, nullifier, commitment0, commitment1,
+         delivery0, delivery1, withdrawal_recipient, withdrawal_amount, controller,
+         controller_class, handle, policy_id, deadline, not_before, index, kind, x, data_hash)
+```
+
+Each digest contributes its low half then its high half. Every other value contributes one
+felt. This order matches the P1 relation. The pool checks the binding against the supplied
+binding and asks the P1 verifier to accept `[chain, pool, binding]`. The root must be valid under
+§8. The nullifier must be nonzero and unspent in the shared R0 and P1 nullifier map.
+
+The call supplies exactly two ciphertext slots. An inactive commitment has an empty ciphertext
+and zero delivery. An active commitment has a nonzero delivery equal to the digest of its
+ten-word ciphertext. The controller data has at most 256 felts. `data_hash` must equal
+`Poseidon(data)`. The outcome index is below 4. The kind is 1 for fixed or 2 for split. `x` is
+zero exactly for a fixed outcome. A withdrawal has both a recipient and an amount or neither.
+
+The current block must be at least `not_before`. At or before `deadline`, the controller address
+must be nonzero and different from the pool. Its live class hash must equal the nonzero pinned
+class. The pool calls `templar_apply_policy` with the authorization and `data`. A revert or a
+response other than exactly `['TEMPLAR_POLICY_OK']` reverts the settlement. After `deadline`,
+only index 0 is allowed and the pool does not call or inspect the controller. In either window,
+index 0 must be fixed, have a first output and have no withdrawal.
+
+The controller authorization is:
+
+```text
+['TEMPLAR_POLICY_V1', chain, pool, token, key(policy_id), handle, index, kind, x,
+ key(nullifier), not_before, deadline, key_or_zero(commitment0), key_or_zero(commitment1),
+ withdrawal_recipient, withdrawal_amount]
+```
+
+`key(d)` is `poseidon_hash_span([d.low, d.high])`. `key_or_zero` returns zero for an inactive commitment and
+`key(d)` otherwise. Controllers authorize on the policy identifier, not the handle alone. They
+must pin the index and any split amount or data they rely on.
+
+The pool uses `spend_nullifier` for the nullifier and `append_notes` for the active outputs.
+Those helpers fold the accumulators, advance counts, write due checkpoints and emit the existing
+events in §7.4. The pool pays a withdrawal with `pay_out`, including the held-balance and
+exact-transfer checks for the asset standard. It then emits `PolicySettled`. A settlement with
+neither notes nor withdrawal fails. Any failure reverts the nullifier, controller state, notes,
+accumulators and payout atomically.
+
+The reference `PolicyEscrow` serves one immutable pool. The note's handle identifies the arbiter.
+The arbiter approves index 0 or 1 once per `(arbiter, policy_id)`. The controller stores the
+approval as index plus one, so an unset approval cannot match index 0. It accepts only its pool's
+call, checks the authorization's tag, chain, pool and fixed kind, and consumes the matching
+approval once. It relies on the policy identifier to bind the token. The deadline refund does
+not need the escrow.
 
 ## 6. Note payloads
 
@@ -418,8 +497,9 @@ The constructor takes the owner, the tree's storage mode, and `E`, `Q`, `W` (blo
 
 ### 9.3 Owner powers
 
-- `initialize(r0_verifier, shadow_classes)` runs once, before any deposit.
-- `propose`, `apply` and `cancel` change the R0 verifier or a shadow class. A proposal applies
+- `initialize(r0_verifier, p1_verifier, shadow_classes)` runs once, before any deposit. Both
+  verifier addresses must be nonzero. It emits a `VerifierChanged` event for each kind.
+- `propose`, `apply` and `cancel` change either verifier or a shadow class. A proposal applies
   only within `[eta, eta + T]`, where `eta` is `T` seconds after the proposal.
 - The routing adapter's routes change under the same owner and the same `T` (§9.4).
 - `transfer_ownership` and `accept_ownership` move ownership in two steps, **with no timelock**.
@@ -429,11 +509,14 @@ The pool charges no fees and doesn't restrict who submits a spend.
 
 ### 9.4 The routing adapter (as built)
 
-`routing_adapter.cairo` sits in the pool's R0 verifier slot. It holds up to 4 statement routes,
+`routing_adapter.cairo` serves one pool and one verifier kind, either `R0` or `P1`. Each adapter
+holds up to 4 statement routes,
 so a new statement (an OS rotation or a new device route) can be added without swapping the
 pool's verifier. Pool V3's routing adapter ([pool-v3-spec.md](pool-v3-spec.md) §6) is the model.
-V4's differs: it has only the kind `R0`, the statement's message tag is `'TMPZR0_DIRECT_B2S'`,
-and the binding is `TMR0_BIND_B2S`.
+V4's R0 statement uses message tag `'TMPZR0_DIRECT_B2S'` and binding `TMR0_BIND_B2S`. Its P1
+statement uses message tag `'TMPZP1_DIRECT_B2S'` and binding `TMP1_BIND_B2S`. A route is admitted
+only under the requirements for its verifier kind in §9.5. The adapter matches the tag stored in
+the route. It does not itself check that the stored tag is the required tag for that kind.
 
 **A route** pins eight fields: the statement address, its class hash, its message tag, the OS
 program, the proof version, the proof variant, the output version and a maximum proof age.
@@ -452,7 +535,7 @@ program, the proof version, the proof variant, the output version and a maximum 
 **Route changes:**
 - `propose_route`, `apply_route` and `cancel_route` use the pool's owner and the pool's `T`, with
   the same `[eta, eta + T]` window.
-- Proposing and applying require the adapter to be the pool's active R0 verifier.
+- Proposing and applying require the adapter to be the pool's active verifier for its kind.
 - At most 2 proposals can be pending.
 - A new route needs every field nonzero, a maximum age of at most `E + Q`, a statement that isn't
   the pool or the adapter, and a matching live class hash.
@@ -474,24 +557,33 @@ The rules are pool V3's ([pool-v3-spec.md](pool-v3-spec.md) §6.5), carried over
 - never calls `replace_class`, and never makes a `library_call` into code that can change. The
   adapter can't enforce this after a route applies, because its class check sees only the class
   at the moment of each spend;
-- sends exactly one L2-to-L1 message, only from `__execute__` behind the caller-0 guard, with
-  payload `[runtime class, 'TMPZR0_DIRECT_B2S', chain, pool, binding]`, where `binding` is
-  `TMR0_BIND_B2S` as in §5.1;
+- sends exactly one L2-to-L1 message, only from `__execute__` behind the caller-0 guard. An R0
+  route's payload is `[runtime class, 'TMPZR0_DIRECT_B2S', chain, pool, binding]`, where
+  `binding` is `TMR0_BIND_B2S` as in §5.1. A P1 route's payload is
+  `[runtime class, 'TMPZP1_DIRECT_B2S', chain, pool, binding]`, where `binding` is
+  `TMP1_BIND_B2S` as in §5.4;
 - has a `PROVE_ONLY` `__validate__`, and no `is_valid_signature`.
 
 `R0Statement` as built (`bench/b2s/cairo/statement`) meets every rule: empty storage, no
-constructor, no external call, and one message.
+constructor, no external call, and one message. `P1Statement` uses the same account gates and
+has the same restrictions.
 
-**A routed relation** accepts only spends that R0 itself would accept, over the same Blake2s
+**A routed R0 relation** accepts only spends that R0 itself would accept, over the same Blake2s
 domains (`bench/b2s/README.md`): `OWNER` receivers, nullifiers `NF(nk, cm ‖ position)`, an
 identity handle over the spender's own `ak`, and `TMR0_BIND_B2S` semantics. Each note then has
 exactly one nullifier any route can publish.
+
+**A routed P1 relation** accepts only spends that P1 itself would accept, over the policy Blake2s
+domains and constraints in [policy-note-b2s-spec.md](policy-note-b2s-spec.md). It binds the exact
+P1 public fields in §5.4. Its capability-derived nullifier and the pool's shared nullifier map
+make every committed outcome of a note mutually exclusive. P1 routes cannot admit R0 facts,
+and R0 routes cannot admit P1 facts.
 
 **Review:**
 - A Math Review may be skipped only when the class hash is one already signed off and the change
   is a new OS program or proof version. Any other new relation needs one.
 - A new `os_program` must equal the hash in the pinned StarkWare virtual-OS release.
-- A relation with new public fields needs a new pool.
+- P1 is defined by this pool version. A further relation with new public fields needs a new pool.
 
 ## 10. The owner and what it can't do
 
@@ -538,6 +630,19 @@ Against `bench/b2s/pool` as built:
    these views for completeness or authentication. They exist for tests, tools and indexers.
 
 The routing adapter, the tree and the R0 statement don't change.
+
+### 11.1 B2 change list
+
+1. Add the P1 verifier kind to initialization, governance and the routing adapter. Keep R0 and P1
+   in separate verifier slots and bind their distinct statement tags.
+2. Add `apply_policy_spend` and `PolicySettled` with the rules in §5.4. Reuse the B1 note and
+   nullifier helpers for every policy settlement.
+3. Add the P1 statement binding and controller authorization in `policy.cairo`. Add the reference
+   controller in `policy_escrow.cairo`.
+4. Admit P1 statement routes under §9.5. Keep the R0 admission rules and the shared nullifier map.
+
+These changes are experimental. The separate policy and wallet specifications define the
+relation and recovery rules.
 
 ## 12. B1 required tests
 

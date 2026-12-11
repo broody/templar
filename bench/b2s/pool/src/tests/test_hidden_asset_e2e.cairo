@@ -306,7 +306,7 @@ fn routed_setup() -> RoutedEnv {
     array![route].span().serialize(ref args);
     let router = deploy("RoutingAdapter", args);
     let pool = IPoolV4Dispatcher { contract_address: pool_addr };
-    pool.initialize(router, array![].span());
+    pool.initialize(router, router, array![].span());
 
     let erc20 = IERC20Dispatcher {
         contract_address: deploy("E2EToken", array![me.into(), 1000000, 0]),
@@ -684,7 +684,7 @@ fn mock_env() -> MockEnv {
     let verifier = deploy("MockVerifier", array![1]);
     let pool_addr = deploy("PoolV4", array![me.into(), 0, E.into(), Q.into(), W.into(), T.into()]);
     let pool = IPoolV4Dispatcher { contract_address: pool_addr };
-    pool.initialize(verifier, array![].span());
+    pool.initialize(verifier, verifier, array![].span());
     let erc20 = IERC20Dispatcher {
         contract_address: deploy("E2EToken", array![me.into(), 1000000, 0]),
     };

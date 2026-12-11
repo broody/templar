@@ -1,5 +1,10 @@
 mod statement_vectors;
 mod test_statement;
+mod policy_statement_vectors;
+mod test_policy_statement;
+mod test_policy;
+mod test_policy_adversarial;
+mod test_policy_e2e;
 mod test_tree;
 mod test_pool_v4;
 mod test_routing_adapter;

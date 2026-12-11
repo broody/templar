@@ -40,7 +40,7 @@ const NF: [u32; 8] = [
 const ZERO: [u32; 8] = [0, 0, 0, 0, 0, 0, 0, 0];
 const SHIFT_32: NonZero<u128> = 0x100000000;
 
-fn split(x: u128) -> (u32, u32, u32, u32) {
+pub fn split(x: u128) -> (u32, u32, u32, u32) {
     let (q, w0) = DivRem::div_rem(x, SHIFT_32);
     let (q, w1) = DivRem::div_rem(q, SHIFT_32);
     let (w3, w2) = DivRem::div_rem(q, SHIFT_32);
@@ -60,7 +60,7 @@ fn join(w0: u32, w1: u32, w2: u32, w3: u32) -> felt252 {
 }
 
 /// Encodes a felt252 as 32 little-endian bytes, split into eight u32 words.
-fn felt_words(x: felt252) -> [u32; 8] {
+pub fn felt_words(x: felt252) -> [u32; 8] {
     let v: u256 = x.into();
     let (a, b, c, d) = split(v.low);
     let (e, f, g, h) = split(v.high);

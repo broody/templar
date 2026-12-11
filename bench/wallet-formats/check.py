@@ -9,8 +9,10 @@ import hashlib
 import hmac
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 
@@ -30,6 +32,7 @@ from reference import (  # noqa: E402
     keys,
     mlkem768,
     notes,
+    policy,
     poseidon,
     recovery,
     vectors,
@@ -3155,6 +3158,288 @@ def test_asset_registration_validation() -> None:
     assert leaf_1155 in credited_leaves
 
 
+def test_policy_known_answers() -> None:
+    expected = json.loads((SPEC_DIR / "policy-vectors.json").read_text(encoding="utf-8"))
+    seed = bytes(range(32))
+    root = keys.outis_root_from_seed(seed)
+    acct = keys.WalletRoot(root).account(123, 456, 0)
+    pt = policy.PolicyPlaintext(789, 100, 10, 11, 12, 13, bytes(range(32)), bytes(range(16)), 0)
+    rebuilt = policy.rebuild_policy(acct, pt)
+    split = policy.SplitPlaintext(789, acct.receiver, bytes(range(1, 33)), 100, 1)
+    values = {
+        "seed": seed.hex(), "root": root.hex(), "chain": 123, "pool": 456, "account": 0,
+        "backup": pt.to_bytes().hex(), "split": split.to_bytes().hex(),
+        "cap": rebuilt.cap.hex(), "rho": rebuilt.rho.hex(), "salt": rebuilt.salt.hex(),
+        "refund_rho": rebuilt.refund_rho.hex(), "refund_nonce": rebuilt.refund_nonce.hex(),
+        "refund_plaintext": rebuilt.refund_plaintext.to_bytes().hex(),
+        "refund_wire": rebuilt.refund.to_bytes().hex(),
+        "refund_delivery": str(rebuilt.refund.delivery_digest()),
+        "outcome_tag": policy.outcome_tag(acct.k_change_tag, bytes(range(24))).hex(),
+        "o0": rebuilt.o0.hex(), "policy": rebuilt.policy.hex(), "pnk": rebuilt.pnk.hex(),
+        "policy_id": rebuilt.policy_id.hex(), "leaf": rebuilt.leaf.hex(),
+    }
+    assert values == expected
+    assert policy.PolicyPlaintext.from_bytes(pt.to_bytes()) == pt
+    assert policy.SplitPlaintext.from_bytes(split.to_bytes()) == split
+    assert policy.decrypt_payload(acct.k_change_enc, 123, 456, 0, rebuilt.refund) == rebuilt.refund_plaintext.to_bytes()
+    assert policy.decrypt_payload(acct.k_change_enc, 123, 456, 1, rebuilt.refund) is None
+    assert notes.decrypt_note(acct.k_change_enc, 123, 456, 0, rebuilt.refund) == rebuilt.refund_plaintext
+    assert split.value_and_commitment(123, 456, 37)[0] == 63
+    expect_error(lambda: split.value_and_commitment(123, 456, 100), "zero split remainder")
+    expect_error(lambda: policy.PolicyPlaintext.from_bytes(pt.to_bytes()[:-1] + b'\x01'), "policy padding")
+    expect_error(lambda: notes.NotePlaintext.from_bytes(pt.to_bytes()), "legacy policy rejection")
+    expect_error(lambda: notes.NotePlaintext.from_bytes(split.to_bytes()), "legacy split rejection")
+    used = {b'\x01' * 16}
+    def reserve(nonce: bytes) -> bool:
+        if nonce in used:
+            return False
+        used.add(nonce)
+        return True
+    with patch.object(policy.secrets, 'token_bytes', side_effect=[b'\x01' * 16, b'\x02' * 16]):
+        assert policy.new_policy_nonce(reserve) == b'\x02' * 16
+    assert b'\x02' * 16 in used
+
+
+def test_policy_backup_seed_recovery() -> None:
+    seed = bytes(range(32))
+    root = keys.outis_root_from_seed(seed)
+    acct = keys.WalletRoot(root).account(123, 456, 0)
+    backup = policy.PolicyPlaintext(789, 100, 10, 11, 12, 13, bytes(range(32)), bytes(range(16)), 0)
+    rebuilt = policy.rebuild_policy(acct, backup)
+    pool = recovery.SimulatedPool(123, 456)
+    def encrypted(raw: bytes, counter: int) -> notes.EncryptedNote:
+        return policy.encrypt_payload(acct.k_change_enc, 123, 456, counter,
+                                      notes.note_tag(acct.k_change_tag, counter),
+                                      bytes([counter + 1]) * 24, raw)
+    # An authenticated but malformed backup must not prevent a later valid backup.
+    malformed = backup.to_bytes()[:-1] + b'\x01'
+    pool._append_note(b'\x01' * 32, encrypted(malformed, 0).to_felts())
+    pool._append_note(rebuilt.leaf, encrypted(backup.to_bytes(), 1).to_felts())
+    pool._append_note(b'\x02' * 32, encrypted(backup.to_bytes(), 2).to_felts())
+    refund_leaf = rebuilt.refund_plaintext.commitment(123, 456)
+    pool._append_note(refund_leaf, rebuilt.refund.to_felts())
+    snapshot = pool.snapshot()
+    fresh = recovery.recover_wallet(keys.outis_root_from_seed(seed), snapshot)
+    live = recovery.LiveWalletScanner(keys.outis_root_from_seed(seed), 123, 456).sync(snapshot)
+    for result in (fresh, live):
+        assert result.completeness.complete
+        assert len(result.policy_backups) == 1
+        restored = result.policy_backups[0]
+        assert restored.leaf_index == 1 and restored.rebuilt == rebuilt
+        assert restored.counter == 1 and not restored.spent
+        assert result.change_next_counters[0] == 2
+        assert result.highest_used_account == 0
+        assert result.unspent_balances() == {789: 100}
+        assert result.owned_notes[0].counter is None
+    full_view = recovery.scan_with_viewing_key(viewing.FullViewingKey.from_account(acct), snapshot)
+    assert not full_view.completeness.complete and full_view.completeness.unverified_policy_backups
+    assert full_view.unspent_balances() == {789: 100}
+    assert len(full_view.policy_backups) == 0
+    forged_pool = recovery.SimulatedPool(123, 456)
+    forged_pool._append_note(b'\x03' * 32, encrypted(backup.to_bytes(), 63).to_felts())
+    seed_view = recovery.recover_wallet(root, forged_pool.snapshot())
+    full_view = recovery.scan_with_viewing_key(viewing.FullViewingKey.from_account(acct), forged_pool.snapshot())
+    assert seed_view.change_next_counters[0] == 0
+    assert full_view.change_next_counters[0] == 64
+    assert not full_view.completeness.complete and full_view.completeness.unverified_policy_backups
+    delayed = recovery.LiveWalletScanner(keys.outis_root_from_seed(seed), 123, 456)
+    missing = replace(snapshot, notes=tuple(n for n in snapshot.notes if n.index != 1))
+    assert not delayed.sync(missing).completeness.complete
+    caught_up = delayed.sync(snapshot)
+    assert caught_up.completeness.complete and caught_up.policy_backups == fresh.policy_backups
+    assert caught_up.owned_notes == fresh.owned_notes
+    altered = tuple(replace(n, commitment=b'\x07' * 32) if n.index == 1 else n for n in snapshot.notes)
+    delayed = recovery.LiveWalletScanner(keys.outis_root_from_seed(seed), 123, 456)
+    assert not delayed.sync(replace(snapshot, notes=altered)).completeness.complete
+    repaired = delayed.sync(snapshot)
+    assert repaired.completeness.complete and repaired.policy_backups == fresh.policy_backups
+    assert repaired.owned_notes == fresh.owned_notes
+
+
+def test_policy_split_candidates() -> None:
+    root = keys.outis_root_from_seed(bytes(range(32)))
+    acct = keys.WalletRoot(root).account(123, 456, 0)
+    pool = recovery.SimulatedPool(123, 456)
+    for side in (0, 1):
+        pt = policy.SplitPlaintext(789, acct.receiver, bytes([side + 10]) * 32,
+                                   0 if side == 0 else 100, side)
+        nonce = bytes([side + 20]) * 24
+        enc = policy.encrypt_payload(acct.k_change_enc, 123, 456, 0,
+                                     policy.outcome_tag(acct.k_change_tag, nonce), nonce, pt.to_bytes())
+        _, cm = pt.value_and_commitment(123, 456, 37)
+        pool._append_note(cm, enc.to_felts())
+    ch = recovery.ChannelTracker("change", "change", 0, acct.receiver,
+                                 acct.k_change_enc, acct.k_change_tag, nk=acct.nk)
+    snapshot = pool.snapshot()
+    live = recovery.LiveWalletScanner(root, 123, 456)
+    for result in (recovery.recover_wallet(root, snapshot), live.sync(snapshot)):
+        assert not result.completeness.complete and result.completeness.unvalued_policy_notes
+        assert len(result.unvalued_policy_notes) == 2 and not result.owned_notes
+    def scan(snap):
+        return recovery._scan_policy_outcomes(snap, list(snap.notes), set(), [ch], {}, True)
+    owned, sent, missing = scan(snapshot)
+    assert not owned and not sent and len(missing) == 2
+    pool._policy_events.append(recovery.PolicySettledEvent(0, 38))
+    owned, sent, wrong = scan(pool.snapshot())
+    assert not owned and len(wrong) == 2
+    pool._policy_events.append(recovery.PolicySettledEvent(0, 37))
+    owned, sent, missing = scan(pool.snapshot())
+    assert not sent and not missing
+    assert {n.leaf_index: n.amount for n in owned} == {0: 37, 1: 63}
+    assert all(n.counter is None for n in owned) and ch.highest_matched is None
+    for result in (recovery.recover_wallet(root, pool.snapshot()), live.sync(pool.snapshot())):
+        assert result.completeness.complete and not result.unvalued_policy_notes
+        assert {n.leaf_index: n.amount for n in result.owned_notes} == {0: 37, 1: 63}
+        assert result.change_next_counters[0] == 0
+
+
+def test_policy_contact_checkpoint_start() -> None:
+    acct = keys.WalletRoot(ROOT_A).account(123, 456, 0)
+    pool = recovery.SimulatedPool(123, 456, checkpoint_interval=2)
+    payload = notes.encrypt_note(acct.k_change_enc, acct.k_change_tag, 123, 456, 0,
+                                 notes.make_ordinary_plaintext(789, acct.receiver, b'\x09' * 32, 1),
+                                 nonce=b'\x07' * 24)
+    pool.set_block(1)
+    for i in (1, 2):
+        pool._append_note(bytes([i]) * 32, payload.to_felts())
+    pool.set_block(2)
+    pool.publish_contact([0] * kem.CONTACT_RECORD_FELTS)
+    pool.publish_contact([0] * kem.CONTACT_RECORD_FELTS)
+    pool.publish_contact([0] * kem.CONTACT_RECORD_FELTS)
+    for i in (3, 4):
+        pool._append_note(bytes([i]) * 32, payload.to_felts())
+    snap = pool.snapshot(block_number=2)
+    report, _, _ = recovery._verify_pool_completeness(snap)
+    assert report.complete
+    channel = recovery.ChannelTracker("in", "incoming", 0, acct.receiver,
+                                      acct.k_change_enc, acct.k_change_tag, contact_index=2)
+    assert recovery._contact_outcome_start(snap, channel, report, 2) == 2
+    # The equal-block note checkpoint occurs after the contact and cannot be used.
+    assert snap.auth.checkpoints[(poseidon.ACC_NOTE_TAG, 2)][1] == 2
+    lied = replace(snap, contacts=tuple(replace(c, reported_block=9999) for c in snap.contacts),
+                   notes=tuple(replace(n, reported_block=9999) for n in snap.notes))
+    lied_report, _, _ = recovery._verify_pool_completeness(lied)
+    assert lied_report.complete
+    assert recovery._contact_outcome_start(lied, channel, lied_report, 2) == 2
+    tampered = replace(lied, auth=replace(lied.auth, checkpoint_interval=999999))
+    assert recovery._contact_outcome_start(tampered, channel, lied_report, 2) == 2
+
+
+def test_policy_contact_lied_blocks() -> None:
+    sender = keys.WalletRoot(ROOT_A).account(123, 456, 0)
+    recipient = keys.WalletRoot(ROOT_B).account(123, 456, 0)
+    pool = recovery.SimulatedPool(123, 456, checkpoint_interval=2)
+    entry = kem.derive_combined_keypair(recipient).registry_entry(recipient.receiver)
+    pool.register(SAMPLE_ADDR_B, *entry.to_felts())
+    opened = kem.open_contact(sender, SAMPLE_ADDR_B, entry, auth=pool.authenticated_state())
+    dummy = notes.create_dummy_output(123, 456, 789)
+    pool.set_block(1)
+    pool._append_note(dummy.commitment, dummy.encrypted.to_felts())
+    pool._append_note(dummy.commitment, dummy.encrypted.to_felts())
+    pool.set_block(2)
+    pool.publish_contact([0] * kem.CONTACT_RECORD_FELTS)
+    pool.publish_contact([0] * kem.CONTACT_RECORD_FELTS)
+    pool.publish_contact(opened.record.to_felts())
+    pool.publish_contact([0] * kem.CONTACT_RECORD_FELTS)
+    pt = notes.make_ordinary_plaintext(789, recipient.receiver, b'\x42' * 32, 71)
+    nonce = b'\x21' * 24
+    encrypted = policy.encrypt_payload(opened.k_enc, 123, 456, 0,
+                                       policy.outcome_tag(opened.k_tag, nonce), nonce, pt.to_bytes())
+    pool._append_note(pt.commitment(123, 456), encrypted.to_felts())
+    pool._append_note(dummy.commitment, dummy.encrypted.to_felts())
+    snap = pool.snapshot(block_number=2)
+    lied = replace(snap, contacts=tuple(replace(c, reported_block=9999) for c in snap.contacts),
+                   notes=tuple(replace(n, reported_block=9999) for n in snap.notes))
+    fresh = recovery.recover_wallet(ROOT_B, lied, checkpoint_interval=2)
+    live_scanner = recovery.LiveWalletScanner(ROOT_B, 123, 456, checkpoint_interval=2)
+    sparse = replace(lied, contacts=tuple(c for c in lied.contacts if c.contact_index != 2))
+    assert not live_scanner.sync(sparse).completeness.complete
+    live = live_scanner.sync(lied)
+    for result in (fresh, live):
+        assert result.completeness.complete
+        assert [(n.leaf_index, n.amount, n.counter) for n in result.owned_notes] == [(2, 71, None)]
+        assert result.incoming_contacts[(0, opened.contact_id)].next_counter == 0
+
+
+def test_policy_change_before_ordinary() -> None:
+    root = keys.outis_root_from_seed(bytes(range(32)))
+    acct = keys.WalletRoot(root).account(123, 456, 0)
+    pool = recovery.SimulatedPool(123, 456)
+    first = notes.make_ordinary_plaintext(789, acct.receiver, b'\x31' * 32, 12)
+    nonce = b'\x32' * 24
+    outcome = policy.encrypt_payload(acct.k_change_enc, 123, 456, 0,
+                                     policy.outcome_tag(acct.k_change_tag, nonce), nonce, first.to_bytes())
+    pool._append_note(first.commitment(123, 456), outcome.to_felts())
+    second = notes.make_ordinary_plaintext(789, acct.receiver, b'\x33' * 32, 25)
+    ordinary = notes.encrypt_note(acct.k_change_enc, acct.k_change_tag, 123, 456, 0,
+                                  second, nonce=b'\x34' * 24)
+    pool._append_note(second.commitment(123, 456), ordinary.to_felts())
+    fresh = recovery.recover_wallet(root, pool.snapshot())
+    live = recovery.LiveWalletScanner(root, 123, 456).sync(pool.snapshot())
+    for result in (fresh, live):
+        assert [(n.leaf_index, n.amount, n.counter) for n in result.owned_notes] == [(0, 12, None), (1, 25, 0)]
+        assert result.change_next_counters[0] == 1
+
+
+def test_policy_tag_collision() -> None:
+    root = keys.outis_root_from_seed(bytes(range(32)))
+    acct = keys.WalletRoot(root).account(123, 456, 0)
+    pool = recovery.SimulatedPool(123, 456)
+    tag = notes.note_tag(acct.k_change_tag, 0)
+    pt = notes.make_ordinary_plaintext(789, acct.receiver, b'\x08' * 32, 41)
+    enc = policy.encrypt_payload(acct.k_change_enc, 123, 456, 0, tag, b'\x09' * 24, pt.to_bytes())
+    pool._append_note(pt.commitment(123, 456), enc.to_felts())
+    with patch.object(policy, 'outcome_tag', return_value=tag):
+        fresh = recovery.recover_wallet(root, pool.snapshot())
+        live = recovery.LiveWalletScanner(root, 123, 456).sync(pool.snapshot())
+    for result in (fresh, live):
+        assert [(n.leaf_index, n.amount, n.counter) for n in result.owned_notes] == [(0, 41, None)]
+        assert result.unspent_balances() == {789: 41}
+        assert result.change_next_counters[0] == 0
+
+    backup = policy.PolicyPlaintext(789, 100, 10, 11, 12, 13, bytes(range(32)), bytes(range(16)), 0)
+    pool = recovery.SimulatedPool(123, 456)
+    with patch.object(policy, 'refund_tag', return_value=tag):
+        rebuilt = policy.rebuild_policy(acct, backup)
+        pool._append_note(rebuilt.refund_plaintext.commitment(123, 456), rebuilt.refund.to_felts())
+        backup_enc = policy.encrypt_payload(acct.k_change_enc, 123, 456, 1,
+                                            notes.note_tag(acct.k_change_tag, 1),
+                                            b'\x12' * 24, backup.to_bytes())
+        pool._append_note(rebuilt.leaf, backup_enc.to_felts())
+        fresh = recovery.recover_wallet(root, pool.snapshot())
+        live = recovery.LiveWalletScanner(root, 123, 456).sync(pool.snapshot())
+    for result in (fresh, live):
+        assert [(n.leaf_index, n.amount, n.counter) for n in result.owned_notes] == [(0, 100, None)]
+        assert result.change_next_counters[0] == 2
+
+    pool = recovery.SimulatedPool(123, 456)
+    rebuilt = policy.rebuild_policy(acct, backup)
+    backup_enc = policy.encrypt_payload(acct.k_change_enc, 123, 456, 0, tag,
+                                        b'\x13' * 24, backup.to_bytes())
+    pool._append_note(rebuilt.leaf, backup_enc.to_felts())
+    with patch.object(policy, 'outcome_tag', return_value=tag):
+        fresh = recovery.recover_wallet(root, pool.snapshot())
+        live = recovery.LiveWalletScanner(root, 123, 456).sync(pool.snapshot())
+    for result in (fresh, live):
+        assert result.completeness.complete and len(result.policy_backups) == 1
+        assert result.change_next_counters[0] == 1
+
+    pool = recovery.SimulatedPool(123, 456)
+    open_pt = notes.make_open_destination_plaintext(789, acct.receiver, b'\x14' * 32)
+    open_enc = notes.encrypt_note(acct.k_change_enc, acct.k_change_tag, 123, 456, 0,
+                                  open_pt, nonce=b'\x15' * 24)
+    dummy = notes.create_dummy_output(123, 456, 789)
+    pool.apply_spend_with_invoke((b'\x21' * 32, b'\x22' * 32),
+        ((dummy.commitment, dummy.encrypted.to_felts()), (dummy.commitment, dummy.encrypted.to_felts())),
+        [(7, 789, 50, open_pt.inner(), open_enc.to_felts())])
+    with patch.object(policy, 'outcome_tag', return_value=tag):
+        fresh = recovery.recover_wallet(root, pool.snapshot())
+        live = recovery.LiveWalletScanner(root, 123, 456).sync(pool.snapshot())
+    for result in (fresh, live):
+        assert [(n.leaf_index, n.amount, n.counter) for n in result.owned_notes] == [(2, 50, 0)]
+        assert result.change_next_counters[0] == 1
+
+
 def test_vectors_match_checked_in_file() -> None:
     vec_path = SPEC_DIR / "vectors.json"
     vectors.write_vectors(vec_path)
@@ -3190,6 +3475,13 @@ def test_vectors_match_checked_in_file() -> None:
 
 
 TESTS: list[tuple[str, Callable[[], None]]] = [
+    ("policy_known_answers", test_policy_known_answers),
+    ("policy_backup_seed_recovery", test_policy_backup_seed_recovery),
+    ("policy_split_candidates", test_policy_split_candidates),
+    ("policy_contact_checkpoint_start", test_policy_contact_checkpoint_start),
+    ("policy_contact_lied_blocks", test_policy_contact_lied_blocks),
+    ("policy_change_before_ordinary", test_policy_change_before_ordinary),
+    ("policy_tag_collision", test_policy_tag_collision),
     ("rfc5869_hkdf_vectors", test_rfc5869_hkdf_vectors),
     ("blake2s_relation_matches_cairo", test_blake2s_relation_matches_cairo),
     ("encoding_roundtrips_and_rejections", test_encoding_roundtrips_and_rejections),

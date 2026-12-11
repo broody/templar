@@ -19,7 +19,7 @@ assert_macros = "2.18.0"
 [[target.starknet-contract]]
 sierra = true
 casm = true
-build-external-contracts = ["templar_b2s_statement::R0Statement"]
+build-external-contracts = ["templar_b2s_statement::R0Statement", "templar_b2s_statement::P1Statement"]
 
 [tool.snforge]
 max_n_steps = 1000000000

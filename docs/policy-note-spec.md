@@ -1,5 +1,8 @@
 # Policy notes — bounded policy-controlled private assets
 
+The proposed Blake2s port is in [policy-note-b2s-spec.md](policy-note-b2s-spec.md).
+That document is a draft. Its P1 relation and statement account have been independently reviewed.
+
 Status: **design reviewed (GO); implemented experimentally; implementation reviewed, findings
 addressed** (ADR-0025, Proposed). Revision 3, after the design reviews and re-reviews in
 `bench/m31-pool/reviews/policy-note-design-{math,protocol}-review.md` (finding IDs `PN-*`, `P-*` and

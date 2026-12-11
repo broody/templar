@@ -83,7 +83,7 @@ fn env() -> Env {
         array![test_address().into(), 0, E.into(), Q.into(), W.into(), T.into()],
     );
     let p = IPoolV4Dispatcher { contract_address: pool };
-    p.initialize(verifier, array![].span());
+    p.initialize(verifier, verifier, array![].span());
     let (a, b, c) = (new_token(), new_token(), new_token());
     a.approve(pool, 1000000);
     p.deposit(a.contract_address, 100, digest(7), payload(1));

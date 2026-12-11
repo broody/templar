@@ -121,7 +121,7 @@ fn safe(a: IRoutingAdapterDispatcher) -> IRoutingAdapterSafeDispatcher {
 fn active(routes: Span<Route>) -> (Env, IRoutingAdapterDispatcher) {
     let e = pool();
     let a = adapter(e, R0, routes);
-    e.pool.initialize(a.contract_address, array![].span());
+    e.pool.initialize(a.contract_address, a.contract_address, array![].span());
     (e, a)
 }
 
@@ -168,8 +168,8 @@ fn constructor_rejects_bad_configuration() {
     let p = e.pool.contract_address;
     let r = route();
     assert!(reason(try_adapter(addr(0), R0, array![r].span())) == 'ZERO_ADDRESS');
-    // P1 and unknown kinds are rejected in Pool V4.
-    assert!(reason(try_adapter(p, 'P1', array![r].span())) == 'ADAPTER_KIND');
+    // P1 is a verifier kind. Unknown kinds are rejected.
+    assert!(try_adapter(p, 'P1', array![r].span()).is_ok());
     assert!(reason(try_adapter(p, 'R1', array![r].span())) == 'ADAPTER_KIND');
     assert!(reason(try_adapter(p, R0, array![].span())) == 'ROUTE_COUNT');
     assert!(
@@ -340,7 +340,8 @@ fn activation_gate_and_owner() {
     let s = safe(a);
     let new = route();
     assert!(reason(s.propose_route(new.statement, Option::Some(new))) == 'NOT_ACTIVE');
-    e.pool.initialize(deploy("MockVerifier", array![1]), array![].span());
+    let init_verifier = deploy("MockVerifier", array![1]);
+    e.pool.initialize(init_verifier, init_verifier, array![].span());
     assert!(reason(s.propose_route(new.statement, Option::Some(new))) == 'NOT_ACTIVE');
     e.pool.propose(R0, a.contract_address.into());
     at(NOW + T);

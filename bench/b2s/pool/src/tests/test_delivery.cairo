@@ -104,7 +104,8 @@ fn fresh() -> Env {
 
 fn env() -> Env {
     let e = fresh();
-    e.pool.initialize(deploy("MockVerifier", array![1]), array![].span());
+    let init_verifier = deploy("MockVerifier", array![1]);
+    e.pool.initialize(init_verifier, init_verifier, array![].span());
     e
 }
 
@@ -275,7 +276,8 @@ fn vectors_json_values_match() {
         "PoolV4", array![me, 1, E.into(), Q.into(), W.into(), T.into()], v::VJ_POOL,
     );
     let p = IPoolV4Dispatcher { contract_address: pool };
-    p.initialize(deploy("MockVerifier", array![1]), array![].span());
+    let init_verifier = deploy("MockVerifier", array![1]);
+    p.initialize(init_verifier, init_verifier, array![].span());
     start_cheat_caller_address(pool, addr(v::VJ_RECIPIENT));
     p.register(v::vj_receiver(), v::vj_pk_kem());
     stop_cheat_caller_address(pool);

@@ -2,17 +2,22 @@
 
 This directory holds Templar's phase-1 Blake2s implementation of the R0 spend relation, the R0 statement account, the Python reference and standalone checks, and Pool V4 with its routing adapter and tests.
 
-The R0 spend runs directly inside Cairo using Starknet's native Blake2s opcode instead of a stacked Poseidon2-M31 circuit. Policy notes (`P1`) are excluded from this phase.
+The R0 and P1 spends run directly inside Cairo using Starknet's native Blake2s opcode instead of a stacked Poseidon2-M31 circuit. Pool V4 settles P1 spends through a separate verifier route.
+
+A proposed P1 port is documented in [the Blake2s policy draft](../../docs/policy-note-b2s-spec.md).
+`reference.py` implements the P1 reference and `check.py` compares it with the Cairo executable.
+The P1 relation, statement account and pool settlement have an independent math review. The
+wallet-format reference implements policy backups, refunds and outcome recovery.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `cairo/relation` | Package `templar_b2s_relation` with the Blake2s suite (`blake.cairo`), R0 V6 relation (`spend.cairo`), and pinned `r0` executable (`lib.cairo`). |
-| `cairo/statement` | Package `templar_b2s_statement` with the virtual-execution statement account `R0Statement`. |
+| `cairo/relation` | The Blake2s suite, R0 and P1 relations, and their `r0` and `p1` executables. |
+| `cairo/statement` | The `R0Statement` and `P1Statement` virtual-execution accounts. |
 | `pool` | Package `templar_b2s_pool` with `PoolV4`, `TreeV4`, `open_note`, `assets`, `spend`, `digest`, `zeros`, `RoutingAdapter`, test contracts, ten snforge test modules, and the generated B1 vectors (`src/tests/delivery_vectors.cairo`). |
 | `reference.py` | Independent Python reference built on `hashlib.blake2s` (RFC 7693) and `bench/adr8/ref_poseidon.py`. |
-| `check.py` | Standalone runner that builds `r0` up front, verifies generated Cairo files against `reference.py`, generates all 47 test vectors in memory, and runs them through `r0` with `scarb execute --no-build`. |
+| `check.py` | Standalone runner for the R0 and P1 executables and their generated vectors. |
 
 ## Formats and hashing
 
@@ -50,6 +55,7 @@ Public hashes stay felt252 Poseidon, matching Pool V3.
 ### Calldata layouts
 
 - **R0 relation calldata** has 162 felts. The order is `pool`, `delivery0`, `delivery1`, `recipient`, `withdrawal`, `intent`, `valid_until`, `token`, `dummy`, `id_active`, `scope` (2 felts), two inputs (`sk`, `rho`, `amount`, `position`, 32 siblings of 2 felts each), and two outputs (`receiver`, `rho`, `amount`).
+- **P1 relation calldata** has 109 felts. The order is `pool`, `token`, `controller`, `controller_class`, `handle`, `deadline`, `index`, `kind`, `not_before`, `x`, `data_hash`, withdrawal recipient and amount, `cap`, input `rho`, input amount, position, salt, four outcome slots, `orest`, two output preimages and 32 siblings. Each digest takes two felts. Each output preimage is `active`, receiver, `rho`, amount and delivery.
 - **ERC721 and ERC1155 push-deposit hook data** has 12 felts. The order is `inner` (2 felts) followed by the 10-felt ciphertext.
 
 ## The R0 statement
@@ -79,7 +85,7 @@ Public hashes stay felt252 Poseidon, matching Pool V3.
 - **Tree (`tree.cairo`).** Depth-32 append-only Merkle tree over `u256` digests with `insert_leaf` and `insert_two`. Roots remain valid while current or within `W` blocks of replacement (`superseded_at` stores replacing block plus one). Frontier mode writes a frontier slot only when a left subtree is complete (`complete`), cutting storage writes without changing any root.
 - **Deposits and payouts.** Supports ERC20 pull deposits (`deposit`) and ERC721/ERC1155 push deposits (`on_erc721_received`, `on_erc1155_received`, rejecting batch deposits). Every ERC20 pull and payout checks exact balance deltas (F17).
 - **Spends and open notes.** `apply_spend` and `apply_spend_with_invoke` enforce expiry (`E` and `Q`), root windows (`W`), nullifier uniqueness, `TMR0_BIND_B2S` binding, `MAX_NOTES = 4`, ERC20-only executions, and shadow-class separation (`COMPUTE` requires an active identity and allowlisted shadow class; `INVOKE` forbids both, rule F18).
-- **Governance.** Keeps one-time `initialize(r0_verifier, shadow_classes)`, timelocked `propose`/`apply`/`cancel` with lapse window `[eta, eta + T]`, two-step ownership, and no fees or caller gating.
+- **Governance.** Uses one-time `initialize(r0_verifier, p1_verifier, shadow_classes)`, timelocked `propose`/`apply`/`cancel` with lapse window `[eta, eta + T]`, two-step ownership, and no fees or caller gating.
 - **Post-quantum delivery (B1, [pool V4 spec](../../docs/pool-v4-spec.md) §7).**
   - `register(receiver, pk_kem)` stores a write-once Poseidon commitment per address, and the contact count at registration. It doesn't refuse a `receiver` registered under another address.
   - `publish_contact(record)` appends a 184-felt contact record.
@@ -87,7 +93,7 @@ Public hashes stay felt252 Poseidon, matching Pool V3.
   - Every 1,024 events of a stream, the pool writes a checkpoint of its accumulator and the block. The trigger is the event's own position.
   - `NullifierSpent`, `OpenNoteFunded` and `AssetRegistered` carry their `position` in the stream. `RecipientRegistered` is keyed by address.
   - Wallets prove storage slots by name. Their addresses and the event layouts are in [`pool/vectors/storage-and-events.json`](pool/vectors/storage-and-events.json).
-- **Routing adapter (`routing_adapter.cairo`).** Pins up to `MAX_ROUTES = 4` R0 statement routes and `MAX_PENDING = 2` proposals, reads owner, timelock, and active R0 status from `PoolV4`, verifies 9-felt proof facts against `Poseidon(statement, 0, 5, statement_class, account_tag, chain, pool, binding)`, re-checks the statement's live class hash, and enforces per-route proof age.
+- **Routing adapter (`routing_adapter.cairo`).** Pins up to `MAX_ROUTES = 4` statement routes and `MAX_PENDING = 2` proposals for its R0 or P1 verifier kind. It reads owner, timelock and active verifier status from `PoolV4`, verifies 9-felt proof facts against `Poseidon(statement, 0, 5, statement_class, account_tag, chain, pool, binding)`, re-checks the statement's live class hash, and enforces per-route proof age.
 
 ## Building and running tests
 
@@ -101,7 +107,8 @@ Build the relation executable and `R0Statement`:
 (cd bench/b2s/cairo && scarb build -p templar_b2s_relation && scarb --profile contract build -p templar_b2s_statement)
 ```
 
-Run the 47 standalone checks (10 valid spends across all 8 canonical shapes plus 37 negative cases, plus generated-file sync checks):
+Run the standalone checks. They cover the existing R0 vectors, the policy hash encodings, P1
+outcome shapes, binding changes and invalid P1 witnesses:
 
 ```sh
 python3 -I bench/b2s/check.py
@@ -125,13 +132,13 @@ Build `PoolV4`, `RoutingAdapter`, and the test contracts:
 
 The toolchain is pinned in `bench/b2s/.tool-versions` (Scarb 2.18.0, Starknet Foundry 0.63.0). `bench/.tool-versions` pins an older Scarb that can't build this package.
 
-Run the full pool test suite (204 tests across 10 modules):
+Run the full pool test suite:
 
 ```sh
 (cd bench/b2s/pool && snforge test)
 ```
 
-Run the warm-pool L2 gas benchmarks (`deposit`, `nft_deposit`, `transfer`, `withdrawal`, `invoke`, `register`, `publish_contact`, and `path32`):
+Run the warm-pool L2 gas benchmarks (`deposit`, `nft_deposit`, `transfer`, `withdrawal`, `invoke`, `register`, `publish_contact`, `path32`, and policy refund):
 
 ```sh
 (cd bench/b2s/pool && snforge test gas_b2s)
@@ -145,13 +152,20 @@ python3 -I bench/wallet-formats/check.py pool_vectors
 
 ## Measured sizes and gas
 
+The P1 statement compiles to 6,267 CASM felts with Scarb 2.18, down from 8,330. A static count of the relation's
+Blake2s calls is 54 to 62 compressions across the tested shapes. This excludes the virtual OS,
+bootloader and account bytecode hashing. It cannot establish whether a complete run meets the
+3,276-compression cap. The worktree does not contain the executables needed for that measurement.
+
 Measured with Scarb 2.18 and Starknet Foundry 0.63.0 on a warm pool (mock verifier, four ERC20 deposits, one NFT deposit, and one transfer beforehand).
 
 | Contract | Compiled size (felts) | Limit / budget |
 |---|---:|---:|
 | `R0Statement` | 4,692 | 6,500 budget (4,697 prototype) |
-| `PoolV4` | 41,800 (36,865 before B1) | 81,920 limit (80,052 M31 Pool V3) |
-| `RoutingAdapter` | 12,358 | 81,920 limit |
+| `P1Statement` | 6,267 | 6,500 budget |
+| `PoolV4` | 47,347 (41,800 after B1) | 81,920 limit (80,052 M31 Pool V3) |
+| `RoutingAdapter` | 12,367 | 81,920 limit |
+| `PolicyEscrow` | 2,804 | 81,920 limit |
 
 | Operation (warm pool, mock verifier) | Pool V4 frontier L2 gas | Pool V4 nodes L2 gas | Frontier before B1 |
 |---|---:|---:|---:|
@@ -160,6 +174,7 @@ Measured with Scarb 2.18 and Starknet Foundry 0.63.0 on a warm pool (mock verifi
 | Transfer (2 in, 2 out) | 3,638,521 | 7,864,231 | 3,073,067 |
 | ERC20 withdrawal | 4,866,728 | 9,223,448 | 4,301,174 |
 | Open-note invoke (1 funded open note) | 9,682,722 | 18,010,072 | 8,840,050 |
+| Policy refund (one output) | 3,001,327 | 7,098,487 | — |
 | Registration (114-felt entry) | 1,585,929 | 1,585,929 | — |
 | Contact record (184 felts) | 2,170,357 | 2,170,357 | — |
 | One 32-level path (hashing only) | 430,524 | 430,524 | 430,524 |
@@ -218,6 +233,6 @@ Each proof verified. A flipped byte, a truncated proof and a changed output were
 - **Mock verifiers in the pool tests.** The pool tests set proof facts with snforge cheats. No spend has landed on a network.
 - **September's OS.** The runs used the virtual OS at `625929ac`. Starknet 0.14.5 will change the OS again.
 - **One desktop, natively.** No phone or browser has run these proofs.
-- **Not yet built.** Policy notes (P1), the SDK, the prover server and the docs are later phases.
+- **Not yet built.** A production wallet, SDK integration and the prover server are later phases.
 - **snforge's limits.** A test is one transaction, so it can emit at most 1,000 events. The checkpoint tests preset counts and accumulators with `store` to reach the boundaries.
 

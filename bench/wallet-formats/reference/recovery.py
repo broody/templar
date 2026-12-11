@@ -4,9 +4,9 @@ Corresponds to Section 7 of `docs/wallet-formats-spec.md`.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-from . import blake, kem, keys, notes, poseidon, viewing
+from . import blake, kem, keys, notes, policy, poseidon, viewing
 from .encoding import (
     check_address_felt,
     check_nonzero_bytes,
@@ -93,6 +93,7 @@ def compute_merkle_root(leaves: list[bytes]) -> bytes:
 class ContactPublishedEvent:
     contact_index: int
     words: tuple[int, ...]
+    reported_block: int | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,7 @@ class NotePublishedEvent:
     commitment: bytes
     digest: int
     words: tuple[int, ...]
+    reported_block: int | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -109,6 +111,12 @@ class AssetRegisteredEvent:
     standard: int
     contract: int
     token_id: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class PolicySettledEvent:
+    first_index: int
+    x: int
 
 
 @dataclass(frozen=True)
@@ -128,6 +136,7 @@ class PoolSnapshot:
     asset_events: tuple[AssetRegisteredEvent, ...]
     auth: kem.AuthenticatedCommitmentSource
     registry_complete: bool = True
+    policy_events: tuple[PolicySettledEvent, ...] = ()
 
     @property
     def nullifiers_spent(self) -> frozenset[bytes]:
@@ -189,6 +198,7 @@ class SimulatedPool:
         self._open_funded_events: list[notes.OpenNoteFundedEvent] = []
         self._assets: dict[int, AssetRegisteredEvent] = {}
         self._asset_events: list[AssetRegisteredEvent] = []
+        self._policy_events: list[PolicySettledEvent] = []
         self._contact_acc: int = 0
         self._note_acc: int = 0
         self._nullifier_acc: int = 0
@@ -427,6 +437,7 @@ class SimulatedPool:
             asset_events=tuple(self._asset_events),
             auth=self.authenticated_state(block_number=block_number),
             registry_complete=True,
+            policy_events=tuple(self._policy_events),
         )
 
 
@@ -846,6 +857,10 @@ class ChannelTracker:
     nk: bytes | None = None
     recipient_address: int | None = None
     contact_id: bytes | None = None
+    contact_index: int | None = None
+    account: keys.AccountKeys | None = None
+    backups: dict[int, PolicyBackup] = field(default_factory=dict)
+    viewing_refund_tags: set[bytes] = field(default_factory=set)
     highest_matched: int | None = None
     _window_lo: int = 0
     _window_hi: int = -1  # inclusive upper bound currently populated in tag index
@@ -868,7 +883,7 @@ class CreditedNote:
     account_index: int
     channel_kind: str  # "incoming" or "change"
     contact_id: bytes | None
-    counter: int
+    counter: int | None
     note_type: int
     commitment: bytes
     asset: int
@@ -886,7 +901,7 @@ class SentNote:
     account_index: int
     recipient_address: int
     contact_id: bytes
-    counter: int
+    counter: int | None
     note_type: int
     commitment: bytes
     asset: int
@@ -908,6 +923,25 @@ class ContactState:
 
 
 @dataclass(frozen=True)
+class PolicyBackup:
+    leaf_index: int
+    account_index: int
+    counter: int
+    plaintext: policy.PolicyPlaintext
+    rebuilt: policy.RebuiltPolicy
+    nullifier: bytes
+    spent: bool
+
+
+@dataclass(frozen=True)
+class UnvaluedPolicyNote:
+    leaf_index: int
+    account_index: int
+    commitment: bytes
+    plaintext: policy.SplitPlaintext
+
+
+@dataclass(frozen=True)
 class CompletenessReport:
     complete: bool
     bad_digests: tuple[int, ...] = ()
@@ -924,6 +958,8 @@ class CompletenessReport:
     nullifier_acc_mismatch: bool = False
     open_funded_acc_mismatch: bool = False
     asset_acc_mismatch: bool = False
+    unvalued_policy_notes: bool = False
+    unverified_policy_backups: bool = False
 
 
 @dataclass(frozen=True)
@@ -935,6 +971,8 @@ class ScanResult:
     outgoing_contacts: dict[tuple[int, int], ContactState]  # (account_index, recipient_address)
     change_next_counters: dict[int, int]
     highest_used_account: int | None
+    policy_backups: tuple[PolicyBackup, ...] = ()
+    unvalued_policy_notes: tuple[UnvaluedPolicyNote, ...] = ()
 
     def unspent_balances(self) -> dict[int, int]:
         """Compute per-asset unspent totals (raises if nullifiers were unavailable, e.g., IVK)."""
@@ -1166,6 +1204,145 @@ def _classify_asset(snapshot: PoolSnapshot, asset: int, asset_complete: bool) ->
     return "ERC20" if asset_complete else "Unknown"
 
 
+def _match_policy_backup(
+    snapshot: PoolSnapshot, ev: NotePublishedEvent, ch: ChannelTracker, ctr: int,
+    encrypted: notes.EncryptedNote,
+) -> PolicyBackup | None:
+    if ch.kind != "change" or ch.account is None:
+        return None
+    raw = policy.decrypt_payload(ch.k_enc, snapshot.chain, snapshot.pool, ctr, encrypted)
+    if raw is None:
+        return None
+    try:
+        pt = policy.PolicyPlaintext.from_bytes(raw)
+        rebuilt = policy.rebuild_policy(ch.account, pt)
+        if rebuilt.leaf != ev.commitment:
+            return None
+        nf = blake.nullifier(rebuilt.pnk, rebuilt.leaf, check_u32(ev.index, "leaf_index"))
+        return PolicyBackup(ev.index, ch.account_index, ctr, pt, rebuilt, nf,
+                            nf in snapshot.nullifiers_spent)
+    except ValueError:
+        return None
+
+
+def _contact_outcome_start(snapshot: PoolSnapshot, ch: ChannelTracker,
+                           completeness: CompletenessReport,
+                           checkpoint_interval: int = CHECKPOINT_INTERVAL) -> int:
+    """Use only checkpoint blocks from authenticated storage, never event metadata."""
+    if (ch.contact_index is None or completeness.contact_acc_mismatch or
+            completeness.note_acc_mismatch or completeness.auth_context_mismatch):
+        return 0
+    interval = check_u32(checkpoint_interval, "checkpoint interval")
+    if interval == 0:
+        raise ValueError("checkpoint interval must be positive")
+    k = ch.contact_index // interval
+    if not k:
+        return 0
+    contact = snapshot.auth.checkpoints.get((poseidon.ACC_CONTACT_TAG, k))
+    if contact is None:
+        return 0
+    contact_block = contact[1]
+    candidates = [m for (stream, m), (_, block) in snapshot.auth.checkpoints.items()
+                  if stream == poseidon.ACC_NOTE_TAG and m * interval <= snapshot.auth.leaf_count
+                  and block < contact_block]
+    return max(candidates, default=0) * interval
+
+
+def _scan_policy_outcomes(
+    snapshot: PoolSnapshot, ordered_notes: list[NotePublishedEvent], bad_indices: set[int],
+    channels: list[ChannelTracker], starts: dict[str, int], asset_complete: bool,
+) -> tuple[list[CreditedNote], list[SentNote], list[UnvaluedPolicyNote]]:
+    owned: dict[int, CreditedNote] = {}
+    sent: dict[int, SentNote] = {}
+    unresolved: dict[int, UnvaluedPolicyNote] = {}
+    for ch in channels:
+        refunds = {b.rebuilt.refund.to_bytes(): b for b in ch.backups.values()}
+        for ev in ordered_notes:
+            if ev.index in bad_indices:
+                continue
+            try:
+                enc = notes.EncryptedNote.from_felts(ev.words)
+            except ValueError:
+                continue
+            refund = refunds.get(enc.to_bytes())
+            viewing_refund = enc.tag in ch.viewing_refund_tags
+            if refund is None:
+                if ev.index < starts.get(ch.channel_id, 0):
+                    continue
+                if not viewing_refund and enc.tag != policy.outcome_tag(ch.k_tag, enc.nonce):
+                    continue
+                raw = policy.decrypt_payload(ch.k_enc, snapshot.chain, snapshot.pool, 0, enc)
+                if raw is None:
+                    continue
+            else:
+                raw = refund.rebuilt.refund_plaintext.to_bytes()
+            try:
+                if raw[1] == notes.NOTE_TYPE_ORDINARY:
+                    pt = notes.NotePlaintext.from_bytes(raw)
+                    amount, cm = pt.amount, pt.commitment(snapshot.chain, snapshot.pool)
+                elif raw[1] == notes.NOTE_TYPE_POLICY_SPLIT_RESERVED:
+                    pt = policy.SplitPlaintext.from_bytes(raw)
+                    if pt.receiver != ch.expected_receiver:
+                        continue
+                    resolved = None
+                    for event in snapshot.policy_events:
+                        try:
+                            if check_u32(event.first_index, "first_index") + pt.side != ev.index:
+                                continue
+                            candidate = pt.value_and_commitment(snapshot.chain, snapshot.pool, event.x)
+                        except ValueError:
+                            continue
+                        if candidate[1] == ev.commitment:
+                            resolved = candidate
+                            break
+                    if resolved is None:
+                        unresolved[ev.index] = UnvaluedPolicyNote(
+                            ev.index, ch.account_index, ev.commitment, pt)
+                        continue
+                    amount, cm = resolved
+                else:
+                    continue
+                if pt.receiver != ch.expected_receiver or cm != ev.commitment:
+                    continue
+                asset_kind = _classify_asset(snapshot, pt.asset, asset_complete)
+                if asset_kind is None:
+                    continue
+                unresolved.pop(ev.index, None)
+                if ch.kind in ("incoming", "change"):
+                    nf = (blake.nullifier(ch.nk, cm, check_u32(ev.index, "leaf_index"))
+                          if ch.nk is not None else None)
+                    owned[ev.index] = CreditedNote(
+                        ev.index, ch.account_index, ch.kind, ch.contact_id, None, raw[1], cm,
+                        pt.asset, asset_kind, amount, pt.receiver, pt.rho, nf,
+                        nf in snapshot.nullifiers_spent if nf is not None else None)
+                else:
+                    assert ch.recipient_address is not None and ch.contact_id is not None
+                    sent[ev.index] = SentNote(
+                        ev.index, ch.account_index, ch.recipient_address, ch.contact_id,
+                        None, raw[1], cm, pt.asset, amount, pt.receiver, pt.rho)
+            except ValueError:
+                continue
+    for index in owned.keys() | sent.keys():
+        unresolved.pop(index, None)
+    return list(owned.values()), list(sent.values()), list(unresolved.values())
+
+
+def _policy_starts(snapshot: PoolSnapshot, channels: list[ChannelTracker],
+                   completeness: CompletenessReport, checkpoint_interval: int) -> dict[str, int]:
+    return {ch.channel_id: (_contact_outcome_start(snapshot, ch, completeness, checkpoint_interval)
+                            if ch.contact_index is not None else 0) for ch in channels}
+
+
+def _is_policy_tag_collision(ch: ChannelTracker, ctr: int, enc: notes.EncryptedNote) -> bool:
+    if ctr != 0:
+        return False
+    if enc.tag == policy.outcome_tag(ch.k_tag, enc.nonce):
+        return True
+    if enc.tag in ch.viewing_refund_tags:
+        return True
+    return any(enc.to_bytes() == backup.rebuilt.refund.to_bytes() for backup in ch.backups.values())
+
+
 def _scan_channels_over_notes(
     snapshot: PoolSnapshot,
     ordered_notes: list[NotePublishedEvent],
@@ -1200,6 +1377,26 @@ def _scan_channels_over_notes(
                     continue
                 pt = notes.decrypt_note(ch.k_enc, snapshot.chain, snapshot.pool, ctr, enc)
                 if pt is None:
+                    backup = _match_policy_backup(snapshot, ev, ch, ctr, enc)
+                    if backup is not None:
+                        ch.backups[ev.index] = backup
+                        if ch.highest_matched is None or ctr > ch.highest_matched:
+                            ch.highest_matched = ctr
+                            tag_index.sync_channel(ch)
+                            advanced = True
+                    elif ch.kind == "change" and ch.account is None:
+                        raw = policy.decrypt_payload(ch.k_enc, snapshot.chain, snapshot.pool, ctr, enc)
+                        try:
+                            candidate = policy.PolicyPlaintext.from_bytes(raw)
+                            ch.viewing_refund_tags.add(policy.refund_tag(ch.k_tag, candidate.nonce))
+                            if ch.highest_matched is None or ctr > ch.highest_matched:
+                                ch.highest_matched = ctr
+                                tag_index.sync_channel(ch)
+                                advanced = True
+                        except ValueError:
+                            pass
+                    continue
+                if pt.note_type == notes.NOTE_TYPE_ORDINARY and _is_policy_tag_collision(ch, ctr, enc):
                     continue
                 if pt.receiver != ch.expected_receiver:
                     continue
@@ -1273,6 +1470,7 @@ def _scan_channels_over_notes(
 def recover_wallet(
     root: bytes,
     snapshot: PoolSnapshot,
+    *, checkpoint_interval: int = CHECKPOINT_INTERVAL,
 ) -> ScanResult:
     """Rebuild every account, contact, note, counter, and balance from `root` and chain data alone."""
     wallet = keys.WalletRoot(root)
@@ -1288,6 +1486,7 @@ def recover_wallet(
 
     owned_notes: list[CreditedNote] = []
     sent_notes: list[SentNote] = []
+    unvalued_notes: list[UnvaluedPolicyNote] = []
 
     idx = 0
     while True:
@@ -1316,6 +1515,7 @@ def recover_wallet(
             k_enc=acct.k_change_enc,
             k_tag=acct.k_change_tag,
             nk=acct.nk,
+            account=acct,
         )
         acct_channels.append(chg)
         change_map[idx] = chg
@@ -1335,6 +1535,7 @@ def recover_wallet(
                     k_tag=det.k_tag,
                     nk=acct.nk,
                     contact_id=det.contact_id,
+                    contact_index=ev.contact_index,
                 )
                 incoming_map[(idx, det.contact_id)] = ch
                 acct_channels.append(ch)
@@ -1350,6 +1551,7 @@ def recover_wallet(
                     k_tag=rec.k_tag,
                     recipient_address=rec.recipient_address,
                     contact_id=rec.contact_id,
+                    contact_index=ev.contact_index,
                 )
                 outgoing_map[(idx, rec.recipient_address)] = ch
                 acct_channels.append(ch)
@@ -1361,6 +1563,14 @@ def recover_wallet(
             acct_channels,
             asset_complete=snapshot.registry_complete and not completeness.asset_acc_mismatch,
         )
+        policy_owned, policy_sent, policy_unvalued = _scan_policy_outcomes(
+            snapshot, ordered_notes, bad_indices, acct_channels,
+            _policy_starts(snapshot, acct_channels, completeness, checkpoint_interval),
+            snapshot.registry_complete and not completeness.asset_acc_mismatch,
+        )
+        acct_owned = list({n.leaf_index: n for n in acct_owned + policy_owned}.values())
+        acct_sent = list({n.leaf_index: n for n in acct_sent + policy_sent}.values())
+        unvalued_notes.extend(policy_unvalued)
         owned_notes.extend(acct_owned)
         sent_notes.extend(acct_sent)
         all_channels.extend(acct_channels)
@@ -1371,6 +1581,8 @@ def recover_wallet(
         has_activity = (
             bool(acct_owned)
             or bool(acct_sent)
+            or bool(chg.backups)
+            or bool(policy_unvalued)
             or any(k[0] == idx for k in incoming_map)
             or any(k[0] == idx for k in outgoing_map)
         )
@@ -1407,6 +1619,9 @@ def recover_wallet(
     }
     change_counters = {i: ch.next_counter for i, ch in change_map.items()}
 
+    if unvalued_notes:
+        completeness = replace(completeness, complete=False, unvalued_policy_notes=True)
+
     return ScanResult(
         completeness=completeness,
         owned_notes=tuple(owned_notes),
@@ -1415,12 +1630,15 @@ def recover_wallet(
         outgoing_contacts=outgoing_states,
         change_next_counters=change_counters,
         highest_used_account=highest_used,
+        policy_backups=tuple(b for ch in change_map.values() for b in ch.backups.values()),
+        unvalued_policy_notes=tuple(sorted(unvalued_notes, key=lambda n: n.leaf_index)),
     )
 
 
 def scan_with_viewing_key(
     vk: viewing.IncomingViewingKey | viewing.FullViewingKey,
     snapshot: PoolSnapshot,
+    *, checkpoint_interval: int = CHECKPOINT_INTERVAL,
 ) -> ScanResult:
     """Scan a pool snapshot using either an IVK (incoming only) or an FVK (incoming + change + spent)."""
     if vk.chain != snapshot.chain or vk.pool != snapshot.pool:
@@ -1463,6 +1681,7 @@ def scan_with_viewing_key(
                 k_tag=det.k_tag,
                 nk=nk,
                 contact_id=det.contact_id,
+                contact_index=ev.contact_index,
             )
             incoming_map[(0, det.contact_id)] = ch
             channels.append(ch)
@@ -1474,6 +1693,16 @@ def scan_with_viewing_key(
         channels,
         asset_complete=snapshot.registry_complete and not completeness.asset_acc_mismatch,
     )
+    policy_owned, _, unvalued = _scan_policy_outcomes(
+        snapshot, ordered_notes, bad_indices, channels,
+        _policy_starts(snapshot, channels, completeness, checkpoint_interval),
+        snapshot.registry_complete and not completeness.asset_acc_mismatch,
+    )
+    owned = sorted({n.leaf_index: n for n in owned + policy_owned}.values(), key=lambda n: n.leaf_index)
+    if unvalued:
+        completeness = replace(completeness, complete=False, unvalued_policy_notes=True)
+    if is_full and chg.viewing_refund_tags:
+        completeness = replace(completeness, complete=False, unverified_policy_backups=True)
     if is_full:
         change_counters[0] = channels[0].next_counter
 
@@ -1496,6 +1725,7 @@ def scan_with_viewing_key(
         outgoing_contacts={},
         change_next_counters=change_counters,
         highest_used_account=0 if (owned or incoming_states) else None,
+        unvalued_policy_notes=tuple(sorted(unvalued, key=lambda n: n.leaf_index)),
     )
 
 
@@ -1507,13 +1737,17 @@ class LiveWalletScanner:
     tags probe historical unmatched leaves in O(newly added tags) to a fixed point.
     """
 
-    def __init__(self, root: bytes, chain: int, pool: int) -> None:
+    def __init__(self, root: bytes, chain: int, pool: int, *, checkpoint_interval: int = CHECKPOINT_INTERVAL) -> None:
         self._wallet = keys.WalletRoot(root)
+        self._root = check_nonzero_bytes(root, 32, "root")
         self.chain = check_address_felt(chain, "chain")
         self.pool = check_address_felt(pool, "pool")
+        self._checkpoint_interval = check_u32(checkpoint_interval, "checkpoint interval")
+        if self._checkpoint_interval == 0:
+            raise ValueError("checkpoint interval must be positive")
         self._accounts: dict[int, tuple[keys.AccountKeys, kem.CombinedKeyPair]] = {}
-        self._contact_cursor: dict[int, int] = {}
-        self._synced_leaf_count: int = 0
+        self._seen_contacts: dict[int, set[int]] = {}
+        self._indexed_leaves: set[int] = set()
         self._highest_used: int | None = None
         self._tag_index = _TagIndex()
         self._leaves_by_tag: dict[bytes, list[NotePublishedEvent]] = {}
@@ -1529,7 +1763,7 @@ class LiveWalletScanner:
             acct = self._wallet.account(self.chain, self.pool, idx)
             kp = kem.derive_combined_keypair(acct)
             self._accounts[idx] = (acct, kp)
-            self._contact_cursor[idx] = 0
+            self._seen_contacts[idx] = set()
             chg = ChannelTracker(
                 channel_id=f"chg:{idx}",
                 kind="change",
@@ -1538,6 +1772,7 @@ class LiveWalletScanner:
                 k_enc=acct.k_change_enc,
                 k_tag=acct.k_change_tag,
                 nk=acct.nk,
+                account=acct,
             )
             self._change_map[idx] = chg
             pending_tags.extend(self._tag_index.sync_channel(chg))
@@ -1565,6 +1800,14 @@ class LiveWalletScanner:
                 continue
             pt = notes.decrypt_note(ch.k_enc, snapshot.chain, snapshot.pool, ctr, enc)
             if pt is None:
+                backup = _match_policy_backup(snapshot, ev, ch, ctr, enc)
+                if backup is not None:
+                    ch.backups[ev.index] = backup
+                    if ch.highest_matched is None or ctr > ch.highest_matched:
+                        ch.highest_matched = ctr
+                        pending_tags.extend(self._tag_index.sync_channel(ch))
+                continue
+            if pt.note_type == notes.NOTE_TYPE_ORDINARY and _is_policy_tag_collision(ch, ctr, enc):
                 continue
             if pt.receiver != ch.expected_receiver:
                 continue
@@ -1632,25 +1875,32 @@ class LiveWalletScanner:
         if snapshot.chain != self.chain or snapshot.pool != self.pool:
             raise ValueError("snapshot (chain, pool) does not match live wallet scanner")
         completeness, ordered_contacts, ordered_notes = _verify_pool_completeness(snapshot)
+        if not completeness.complete:
+            # Never cache events from a snapshot that failed the authenticated stream checks.
+            return recover_wallet(self._root, snapshot, checkpoint_interval=self._checkpoint_interval)
         bad_indices = set(completeness.bad_digests) | set(completeness.conflicting_note_indices)
         asset_complete = snapshot.registry_complete and not completeness.asset_acc_mismatch
 
         pending_tags: list[bytes] = []
+        self._owned_by_leaf = {i: n for i, n in self._owned_by_leaf.items() if n.counter is not None}
+        self._sent_by_leaf = {i: n for i, n in self._sent_by_leaf.items() if n.counter is not None}
+        unvalued: list[UnvaluedPolicyNote] = []
+        for ch in self._change_map.values():
+            ch.backups = {i: replace(b, spent=b.nullifier in snapshot.nullifiers_spent)
+                          for i, b in ch.backups.items()}
 
         # Ingest newly arrived note leaves into the historical tag index.
         new_leaves: list[NotePublishedEvent] = []
         for ev in ordered_notes:
-            if ev.index < self._synced_leaf_count or ev.index in bad_indices:
+            if ev.index in self._indexed_leaves or ev.index in bad_indices:
                 continue
             try:
                 enc = notes.EncryptedNote.from_felts(ev.words)
             except ValueError:
                 continue
             self._leaves_by_tag.setdefault(enc.tag, []).append(ev)
+            self._indexed_leaves.add(ev.index)
             new_leaves.append(ev)
-        if ordered_notes:
-            self._synced_leaf_count = max(self._synced_leaf_count, ordered_notes[-1].index + 1)
-
         # Iterate account discovery + unified fixed-point tag re-check until stable.
         while True:
             prev_highest = self._highest_used
@@ -1661,8 +1911,10 @@ class LiveWalletScanner:
             )
             for idx in range(max_idx + 1):
                 acct, kp = self._ensure_account(idx, pending_tags)
-                cursor = self._contact_cursor[idx]
-                for ev in ordered_contacts[cursor:]:
+                seen = self._seen_contacts[idx]
+                for ev in ordered_contacts:
+                    if ev.contact_index in seen:
+                        continue
                     det = kem.detect_contact_record(
                         snapshot.chain, snapshot.pool, acct.receiver, kp, ev.words
                     )
@@ -1676,6 +1928,7 @@ class LiveWalletScanner:
                             k_tag=det.k_tag,
                             nk=acct.nk,
                             contact_id=det.contact_id,
+                            contact_index=ev.contact_index,
                         )
                         self._incoming_map[(idx, det.contact_id)] = ch
                         pending_tags.extend(self._tag_index.sync_channel(ch))
@@ -1691,10 +1944,11 @@ class LiveWalletScanner:
                             k_tag=rec.k_tag,
                             recipient_address=rec.recipient_address,
                             contact_id=rec.contact_id,
+                            contact_index=ev.contact_index,
                         )
                         self._outgoing_map[(idx, rec.recipient_address)] = ch
                         pending_tags.extend(self._tag_index.sync_channel(ch))
-                self._contact_cursor[idx] = len(ordered_contacts)
+                    seen.add(ev.contact_index)
 
             # Check newly arrived leaves against current tags.
             for ev in new_leaves:
@@ -1707,12 +1961,22 @@ class LiveWalletScanner:
                 for ev in self._leaves_by_tag.get(tag, ()):
                     self._try_match_leaf(ev, snapshot, asset_complete, pending_tags)
 
+            channels = list(self._change_map.values()) + list(self._incoming_map.values()) + list(self._outgoing_map.values())
+            policy_owned, policy_sent, unvalued = _scan_policy_outcomes(
+                snapshot, ordered_notes, bad_indices, channels,
+                _policy_starts(snapshot, channels, completeness, self._checkpoint_interval), asset_complete,
+            )
+            self._owned_by_leaf.update((n.leaf_index, n) for n in policy_owned)
+            self._sent_by_leaf.update((n.leaf_index, n) for n in policy_sent)
+
             # Recompute highest_used under the three-condition activity rule (Section 2.2). No registry
             # slot is read per index, so the scan cannot link the user's registered addresses (N2).
             for idx in list(self._accounts):
                 has_activity = (
                     any(n.account_index == idx for n in self._owned_by_leaf.values())
                     or any(n.account_index == idx for n in self._sent_by_leaf.values())
+                    or bool(self._change_map[idx].backups)
+                    or any(n.account_index == idx for n in unvalued)
                     or any(k[0] == idx for k in self._incoming_map)
                     or any(k[0] == idx for k in self._outgoing_map)
                 )
@@ -1771,6 +2035,8 @@ class LiveWalletScanner:
             for key, ch in self._outgoing_map.items()
         }
         change_counters = {i: ch.next_counter for i, ch in self._change_map.items()}
+        if unvalued:
+            completeness = replace(completeness, complete=False, unvalued_policy_notes=True)
         return ScanResult(
             completeness=completeness,
             owned_notes=owned,
@@ -1779,4 +2045,6 @@ class LiveWalletScanner:
             outgoing_contacts=outgoing_states,
             change_next_counters=change_counters,
             highest_used_account=self._highest_used,
+            policy_backups=tuple(b for ch in self._change_map.values() for b in ch.backups.values()),
+            unvalued_policy_notes=tuple(sorted(unvalued, key=lambda n: n.leaf_index)),
         )

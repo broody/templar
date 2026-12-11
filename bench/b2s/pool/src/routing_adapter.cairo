@@ -1,4 +1,4 @@
-//! Routing adapter for Pool V4's R0 `IVerifier` slot (`docs/pool-v3-spec.md` §6).
+//! Routing adapter for a Pool V4 R0 or P1 verifier slot.
 //!
 //! Each route pins eight fields: statement address, statement class, account message tag (for the
 //! direct Blake2s R0 statement, `'TMPZR0_DIRECT_B2S'`), OS program, proof version, proof variant,
@@ -8,7 +8,7 @@
 //! statement's class hash (`ROUTE_CLASS`), and enforces that route's proof age bound.
 //!
 //! Route changes are timelocked using the pool's owner and timelock constant `T`. Proposing and
-//! applying require this adapter to be the pool's active R0 verifier. Cancelling works at any time.
+//! applying require this adapter to be the pool's active verifier of its kind. Cancelling works at any time.
 //! Removed keys are retired permanently. The class is immutable.
 use starknet::ContractAddress;
 
@@ -62,7 +62,7 @@ pub mod RoutingAdapter {
         ContractAddress, SyscallResultTrait, get_block_timestamp, get_caller_address,
         get_contract_address,
     };
-    use crate::pool_v4::{IPoolV4Dispatcher, IPoolV4DispatcherTrait, R0};
+    use crate::pool_v4::{IPoolV4Dispatcher, IPoolV4DispatcherTrait, R0, P1};
     use crate::spend::IVerifier;
     use super::{IRoutingAdapter, MAX_PENDING, MAX_ROUTES, Route, RouteProposal};
 
@@ -121,7 +121,7 @@ pub mod RoutingAdapter {
     #[constructor]
     fn constructor(ref self: ContractState, pool: ContractAddress, kind: felt252, routes: Span<Route>) {
         assert(pool.into() != 0, 'ZERO_ADDRESS');
-        assert(kind == R0, 'ADAPTER_KIND');
+        assert(kind == R0 || kind == P1, 'ADAPTER_KIND');
         assert(routes.len() >= 1 && routes.len() <= MAX_ROUTES, 'ROUTE_COUNT');
         self.pool.write(pool);
         self.kind.write(kind);

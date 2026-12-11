@@ -6,7 +6,7 @@ Status: **Complete Draft (Sections 1–10)**, ready for review by Claude and the
 
 This specification defines Templar's post-quantum wallet formats for Pool V4 over BLAKE2s-256 notes (`bench/b2s`, ADR-0029). Two independent implementations that follow this specification must agree byte for byte on every derived key, wire encoding, felt sequence, and validation verdict.
 
-This specification covers key derivation, the recipient registry entry, the combined KEM, contact records, encrypted notes, receiving and recovery, viewing keys, object sizes, and security considerations. Policy-note (P1) plaintexts, Cairo contracts, SDK architecture, and pool contract logic are out of scope.
+This specification covers key derivation, the recipient registry entry, the combined KEM, contact records, encrypted notes including P1 plaintexts, receiving and recovery, viewing keys, object sizes, and security considerations. Cairo contracts, SDK architecture, and pool contract logic are out of scope.
 
 ### 1.1 Validation Rule
 
@@ -103,7 +103,7 @@ All context integers in HKDF `info` strings are encoded big-endian (`felt32_be` 
 
 **Account index gap limit (`ACCOUNT_GAP_LIMIT = 3`) and unified activity definition.** Index `0` is the default account. Each registered Starknet address must use its own distinct `account_index` (Section 3.1). Let `u` be the highest account index with confirmed on-chain activity at least 10 blocks deep in a complete sync. An account index `i` has **activity** on `(chain, pool)` if any of the following holds:
 
-- Account `i` has at least one credited note (incoming payment, change note, self-deposit, or funded open-note destination).
+- Account `i` has a credited note or a policy creation backup whose reconstructed commitment matches its leaf. A policy backup represents locked value, not an ordinary spendable balance.
 - Account `i` has at least one detected incoming contact record (`ContactPublished`).
 - Account `i` has at least one recovered outgoing contact record (`ContactPublished`).
 
@@ -133,7 +133,7 @@ PRK_acct   = HKDF-Extract(salt = "templar/account/v1", IKM = acct_ikm)        # 
 
 - `k_store` encrypts the wallet's local database for `(chain, pool)`.
 - `k_store_id` derives opaque local store record identifiers, separated from `k_store`.
-- The label prefix `templar/policy/v1` is reserved for future P1 policy notes.
+- The label prefix `templar/policy/v1` is used for P1 policy notes (Section 6.4).
 
 **Rejection rules:**
 
@@ -887,7 +887,7 @@ next = max(base, res) + 1
 
 ### 6.3 AEAD Choice and Associated Data
 
-Notes are encrypted with **XChaCha20-Poly1305** (`draft-irtf-cfrg-xchacha-03` over RFC 8439 ChaCha20-Poly1305) using a fresh random 24-byte nonce per encryption.
+Notes are encrypted with **XChaCha20-Poly1305** (`draft-irtf-cfrg-xchacha-03` over RFC 8439 ChaCha20-Poly1305) using a fresh random 24-byte nonce per encryption. The deterministic policy refund uses the seed-derived nonce in Section 6.4 instead.
 
 **Why XChaCha20-Poly1305 with random 24-byte nonces:**
 
@@ -918,25 +918,80 @@ Binding `chain`, `pool`, `counter`, and `tag` into `note_ad` prevents cross-chai
 
 ### 6.4 Plaintext Layout
 
-Every encrypted note holds a fixed **254-byte** plaintext (`NOTE_PLAINTEXT_BYTES = 254`).
+Every encrypted note holds a fixed **254-byte** plaintext (`NOTE_PLAINTEXT_BYTES = 254`). The following table applies to ordinary and open-destination notes.
 
 | Field | Byte offset | Length (B) | Rules |
 | --- | --- | --- | --- |
 | `version` | 0 | 1 | Must be `0x01` |
-| `note_type` | 1 | 1 | `0x01` (`ORDINARY`) or `0x02` (`OPEN_DESTINATION`). Reserved: `0x03` (`POLICY`), `0x04` (`POLICY_SPLIT`). |
+| `note_type` | 1 | 1 | `0x01` (`ORDINARY`) or `0x02` (`OPEN_DESTINATION`). |
 | `asset` | 2 | 32 | `felt32_be(asset)`, `0 < asset < 2^251` |
 | `receiver` | 34 | 32 | Nonzero 32-byte BLAKE2s digest |
 | `rho` | 66 | 32 | Nonzero 32-byte BLAKE2s randomness (fresh CSPRNG per output) |
 | `amount` | 98 | 16 | `u128_be(amount)`. Must be `> 0` for `0x01`; must be `== 0` for `0x02`. |
 | `extension` | 114 | 140 | Version 1 senders write `0x00^140`. Version 1 decoders accept any bytes here and ignore them. |
 
-**Room for future P1 policy notes.** The plaintext size was chosen so that a future `POLICY` (`0x03`) plaintext can carry the depositor's creation backup, which `docs/policy-note-spec.md` §9.2 requires so that a refund needs only the seed. In BLAKE2s form the backup is 206 bytes: `version` and `note_type` (2 B), `asset` (32 B), `amount` (16 B), `controller` (32 B), `controller_class` (32 B), `handle` (32 B), `deadline` (8 B), `orest` (32 B), the policy nonce (16 B) and the refund account index (4 B). That leaves 48 bytes spare. A future `POLICY_SPLIT` (`0x04`) plaintext needs only 1 byte (`side`) beyond the ordinary body, matching the legacy `PS01` format. The 140-byte extension region of an ordinary note is for later fields, such as a memo. Version 1 decoders accept and ignore it (decided 2026-12-11, ADR-0030), so a note that carries a later field still reaches an older wallet, which credits it without showing the field. The AEAD already authenticates these bytes. A later field in the extension region may only be advisory, such as a memo. A field that changes a note's value or spending rules needs a new note type, because version 1 wallets credit a note without reading the extension. Holders of an IVK or FVK see whatever the extension carries. A 192-byte plaintext (8 felts) was rejected because the policy backup does not fit in it.
+The 140-byte extension region of an ordinary note is for later advisory fields, such as a memo.
+Version 1 decoders accept and ignore it (ADR-0030). The AEAD authenticates these bytes. A field
+that changes a note's value or spending rules needs a new note type, because version 1 wallets
+credit a note without reading the extension. Holders of an IVK or FVK see the extension.
 
-**Validation-first parsing rules.** After AEAD decryption succeeds, the decoder checks every rule below before computing any BLAKE2s hash:
+**Policy creation backup (`POLICY`, type `0x03`).** The creation account encrypts this plaintext
+on its ordinary change channel with the ordinary counter rules. Every integer uses the wallet's
+big-endian encoding. The full construction and field validation are in
+[the Blake2s policy note specification](policy-note-b2s-spec.md#wallet-format).
+
+| Field | Byte offset | Length (B) |
+| --- | --- | --- |
+| `version`, `note_type` | 0, 1 | 1 each |
+| `asset` | 2 | 32 |
+| `amount` | 34 | 16 |
+| `controller` | 50 | 32 |
+| `controller_class` | 82 | 32 |
+| `handle` | 114 | 32 |
+| `deadline` | 146 | 8 |
+| `orest` | 154 | 32 |
+| Policy nonce `nu` | 186 | 16 |
+| Refund account index | 202 | 4 |
+| Zero padding | 206 | 48 |
+
+The refund account index must equal the account index that decrypted the backup. The wallet
+reconstructs the deterministic refund and policy leaf and requires that leaf to match the
+authenticated commitment. It skips malformed backups and continues scanning. The 206-byte
+backup fits in the 254-byte plaintext with 48 bytes spare.
+A full viewing key cannot verify the policy leaf. It can use a decrypted backup as a candidate
+refund tag, but it reports sync incomplete when it finds such a backup. The seed holder can
+verify the leaf and resolve the ambiguity. The viewing key authenticates any refund and checks
+its ordinary leaf commitment before crediting it.
+
+**Split output (`POLICY_SPLIT`, type `0x04`).** The layout through byte 113 is the ordinary
+layout above. Byte 114 is `side`, which must be 0 or 1. Bytes 115 through 253 must be zero.
+Side 0 stores amount zero. Side 1 stores the original policy amount. The wallet obtains a
+candidate split value `x` from a `PolicySettled` event matched by `first_index`, uses `x` for
+side 0 and stored amount minus `x` for side 1, and verifies the resulting note commitment against
+the authenticated leaf before crediting it. The subtraction must not underflow. If the event is
+missing, the wallet reports the note as found but not yet valued, marks the sync incomplete and
+tries another provider. The wallet retries unresolved notes when candidate events become
+available. `PolicySettled` does not need its own accumulator because the authenticated leaf
+checks the candidate amount.
+
+**Deterministic refund and outcome tags.** The wallet derives the refund rho and 24-byte nonce
+from the account seed and policy nonce `nu` using the labels and context in the policy spec. The
+refund is an ordinary full-amount note to the creation account. Its tag is the first 16 bytes of
+HMAC-SHA256 under `k_change_tag` over `templar/policy/v1/refund-tag\x00 || nu`, and its
+associated-data counter is zero. The distinct label separates its input from ordinary counter
+tags, subject to a negligible truncated-tag collision probability. A non-refund outcome uses a
+fresh random 24-byte nonce and the first 16 bytes of HMAC-SHA256 under the recipient contact or
+change tag key over `templar/policy/v1/outcome-tag\x00 || nonce`. Its associated-data counter
+is zero. Neither outcome nor refund tags reserve or advance a contact counter. The wallet reserves
+each policy nonce in durable account state before using it. Devices sharing an account must use
+the same atomic reservation store. Section 7.2
+specifies how wallets discover outcome tags.
+
+**Validation-first parsing rules for ordinary and open-destination notes.** After AEAD decryption succeeds, the decoder checks every rule below before computing any BLAKE2s hash:
 
 1. `len(plaintext) == 254`.
 2. `plaintext[0] == 0x01`.
-3. `plaintext[1]` is `0x01` or `0x02` (any other value, including reserved `0x03` and `0x04`, is rejected by v1 wallets).
+3. `plaintext[1]` is `0x01` or `0x02`. An ordinary-note decoder rejects other types. A policy-aware decoder handles `0x03` and `0x04` under the rules above.
 4. `0 < int_be(plaintext[2..34]) < 2^251`.
 5. `plaintext[34..66] != 0x00^32` and `plaintext[66..98] != 0x00^32`.
 6. If `note_type == 0x01`, `amount > 0`. If `note_type == 0x02`, `amount == 0`.
@@ -1100,9 +1155,27 @@ Each tracked symmetric channel (an incoming contact, an outgoing contact, or an 
 - **Unified out-of-order re-check (live wallet and fresh-device recovery, L1).** Both live incremental wallets and fresh-device recovery must produce the exact same set of credited notes regardless of how leaves are split across sync batches. Whenever a match advances `highest_matched` on channel `ch` and adds new forward tags `[old_hi + 1 .. new_hi]`, the wallet immediately re-checks **every historical unmatched leaf** against those newly added tags, iterating to a fixed point until no channel's `highest_matched` advances further. Live wallets implement this in O(newly added tags) time by maintaining a lightweight index mapping each unmatched leaf's 16-byte `tag` to its `leaf_index` (fetching or reading the leaf's 10 ciphertext felts only when a newly added tag hits). This catches cross-batch out-of-order deliveries cleanly while still refusing to bridge a gap of 64 or more unused counters.
 - **Next counter rule for senders.** A sender allocates counters according to Section 6.2.1: `next = max(highest_matched, highest_reserved) + 1` (treating `None` as `-1`), persisted in the in-flight record before any ciphertext leaves the device, with distinct counters for every output in a transaction and capped at `MAX_PENDING_RESERVATIONS = 16` live reservations and `MAX_COUNTER_GAP = 48` ahead of `highest_matched`. Rule 6 of Section 6.2.1 adds the recovery zone up to `highest_matched + 63` and fresh mode for restored or additional devices. Even if two uncoordinated established devices race on counter `c`, both converge to `c + 1` on their next sync.
 
+**Policy outcome scan starts.** The wallet computes one outcome-tag HMAC per note per channel
+in the eligible range. It never trusts an event provider's reported block as the start. For a
+contact, `contact_index` is bound by `contact_accumulator`. Let
+`k = floor(contact_index / 1024)`. The wallet proves the contact checkpoint `k` block `b` in
+storage, then picks the latest note checkpoint `m` with a storage-proven block strictly before `b`.
+It scans from leaf `m * 1024`. For `k = 0` or no such checkpoint, it starts at leaf 0. The
+comparison is strict because both checkpoints can occur in one block with an outcome between
+them. For a change channel, the wallet starts at leaf 0. An outcome can arrive before the
+account's first ordinary counter note, so that note is not a safe lower bound. These starts may
+scan earlier leaves but cannot skip outcome notes. Provider-reported block numbers cannot move
+them forward. The wallet scans reconstructed refund tags separately from outcome tags
+and verifies every matching ciphertext and commitment.
+The wallet pins the checkpoint interval to the pool protocol. It does not take that interval from
+the event provider. A matching outcome tag can collide with an ordinary counter-zero tag. In that
+case the wallet credits the leaf once and treats the tag as an outcome tag. It does not advance
+the ordinary counter on the ambiguous match. A validated creation backup can still advance its own
+ordinary counter.
+
 ### 7.3 Note Acceptance Order
 
-Every leaf `NotePublished(index, commitment, digest, words)` is evaluated in this fixed order. Any failed check means "not ours" and must never panic.
+Ordinary and open-destination candidates for each `NotePublished(index, commitment, digest, words)` are evaluated in this fixed order. Any failed check means "not ours" and must never panic. Policy candidates follow the separate rules in Sections 6.4 and 7.2. A split awaiting its event is found but unvalued and makes the sync incomplete.
 
 1. Skip the leaf if its delivery digest failed validation or its `index` had a conflicting event.
 2. Unpack `words` (10 felts, each `< 2^248`) into `EncryptedNote(tag, nonce, aead_ct)`.
@@ -1120,7 +1193,7 @@ Every leaf `NotePublished(index, commitment, digest, words)` is evaluated in thi
 
 Given only `root` (32 bytes), `(chain, pool)`, and public chain state, a fresh device recovers both recipient and payer state with zero out-of-band sync.
 
-1. **Account discovery loop.** Scan account indexes starting at `0` with `ACCOUNT_GAP_LIMIT = 3`, using the three-condition activity definition from Section 2.2. Initially scan `0..3`. Whenever account `i` has any credited note, any detected incoming contact or any recovered outgoing contact, raise `highest_used = max(highest_used, i)` and extend scanning through `min(highest_used + 3, 2^32 - 1)`. Stop when three consecutive indexes above `highest_used` (or `0..3` if none) have no activity. Recovery makes no per-index registry reads (Section 2.2).
+1. **Account discovery loop.** Scan account indexes starting at `0` with `ACCOUNT_GAP_LIMIT = 3`, using the activity definition from Section 2.2. Initially scan `0..3`. Whenever account `i` has a credited note, a validated policy creation backup, a detected incoming contact or a recovered outgoing contact, raise `highest_used = max(highest_used, i)` and extend scanning through `min(highest_used + 3, 2^32 - 1)`. Stop when three consecutive indexes above `highest_used` (or `0..3` if none) have no activity. Recovery makes no per-index registry reads (Section 2.2).
 2. **Per-account contact discovery.** For each scanned account `i`, derive `acct` and `(pk_xwing, dk_xwing, pk_hqc, dk_hqc)`. Scan all `ContactPublished` events `0..contact_count - 1`:
    - **Recipient side.** Call `detect_contact_record` (Section 5.5) on each event. Deduplicate detected incoming contacts by `contact_id`.
    - **Payer side (explicit zero-lookup solution).** Call `recover_payer_contact` (Section 5.6) on each event. Each non-matching record fails at a single 96-byte XChaCha20-Poly1305 trial decryption of `payer_hint` (microseconds). Matching records decrypt directly to `(recipient_address, receiver, ss_combined)`, derive `(k_enc, k_tag, k_check)`, and verify `check_value` in constant time — making **zero registry lookups** and **zero KEM operations**. Deduplicate recovered outgoing contacts by `contact_id` (equivalently by `recipient_address`).
@@ -1146,14 +1219,14 @@ Viewing keys grant read-only visibility into one account on one `(chain, pool)` 
 | Detect incoming contacts (`ContactPublished`) | Yes | Yes | Yes |
 | Decrypt external incoming notes and deposits | Yes | Yes | Yes |
 | Decrypt change notes, self-deposits, self open notes | No | Yes | Yes |
-| Compute positional nullifiers (`NF`) and spent status | No | Yes | Yes |
-| Compute authoritative unspent balance | No | Yes | Yes |
-| Infer total outgoing amount per spend (spent inputs minus change) | No | Yes | Yes |
+| Compute positional nullifiers (`NF`) and spent status | No | Ordinary notes only | Yes |
+| Compute authoritative unspent balance | No | Only on a complete sync | Yes, on a complete sync |
+| Infer total outgoing amount per spend (spent inputs minus change) | No | Ordinary inputs | Yes |
 | Recover outgoing contacts and decrypt sent payment notes | No | No | Yes |
 | Compute shadow-account `scope` | No | No | Yes |
 | Spend notes (`sk`) | No | No | Yes |
 
-Keeping `k_change` out of IVK implements the internal/external split noted as future work in `docs/sdk-spec.md` §4.2. A merchant or watch-only service given an IVK sees external incoming payments without seeing spend timing or change outflows. Keeping `k_payer` and `k_payer_hint` out of FVK matches `docs/push-payment-spec.md`, so an FVK auditor cannot identify outgoing contacts, recipients, or individual sent-note splits. However, because an FVK computes every spent input's nullifier (`nk`) and decrypts every returned change note (`k_change`), an FVK holder **does** learn spend timing and can infer each spend's total outgoing amount (spent inputs minus change). An optional Outgoing Viewing Key (`type = 0x04`) can be added in a future revision if full outgoing recipient audit is ever needed.
+Keeping `k_change` out of IVK implements the internal/external split noted as future work in `docs/sdk-spec.md` §4.2. A merchant or watch-only service given an IVK sees external incoming payments without seeing spend timing or change outflows. Keeping `k_payer` and `k_payer_hint` out of FVK matches `docs/push-payment-spec.md`, so an FVK auditor cannot identify outgoing contacts, recipients, or individual sent-note splits. An FVK computes ordinary input nullifiers (`nk`) and decrypts returned change (`k_change`), so it reveals ordinary spend timing and can reveal the total outgoing amount. It cannot derive a policy input's nullifier or verify a policy backup. A backup candidate makes the viewing-key sync incomplete as described in Section 6.4. An optional Outgoing Viewing Key (`type = 0x04`) can be added in a future revision if full outgoing recipient audit is ever needed.
 
 ### 8.2 Incoming Viewing Key (IVK) Layout
 
@@ -1260,7 +1333,7 @@ Before B1, Pool V4 (`bench/b2s/pool/src/spend.cairo`) used legacy 304-byte X2551
 ### 9.3 Client Memory and Scanning Cost
 
 - **Contact scanning.** A recipient runs one X-Wing decapsulation and one HQC-1 decapsulation per new `ContactPublished` event (~0.5–1 ms total in native Rust/WASM when caching expanded PKE keys). A payer recovering opened contacts runs one 96-byte XChaCha20-Poly1305 trial decryption (~1–2 microseconds) per `ContactPublished` event with zero registry lookups and zero KEM operations.
-- **Note scanning.** Each tracked channel (contact or change) retains all historical counters `0..highest_matched` plus `TAG_WINDOW_SIZE = 64` look-ahead tags (`(highest_matched + 65) * 16` bytes of tag material). For example, 100 active contacts averaging 100 historical notes each use ~262 KB of tag bytes (~1 MB with hash-table overhead), and even a 1,000-note channel uses ~17 KB of tag bytes. Scanning a `NotePublished` event is a single O(1) hash-table lookup on the 16-byte `tag`, with zero public-key work per note.
+- **Ordinary note scanning.** Each tracked channel (contact or change) retains all historical counters `0..highest_matched` plus `TAG_WINDOW_SIZE = 64` look-ahead tags (`(highest_matched + 65) * 16` bytes of tag material). For example, 100 active contacts averaging 100 historical notes each use ~262 KB of tag bytes (~1 MB with hash-table overhead), and even a 1,000-note channel uses ~17 KB of tag bytes. Scanning an ordinary `NotePublished` event is a single O(1) hash-table lookup on the 16-byte `tag`, with zero public-key work per note. Policy outcome scanning also costs one HMAC per note per channel from the authenticated scan start in Section 7.2.
 
 ---
 
@@ -1351,7 +1424,7 @@ These formats are explicitly shaped so a future compact-scan protocol can sync m
 
 1. **HQC-1 final NIST FIPS draft alignment (Owner + Math Reviewer).** This spec pins HQC-1 v5.1.0 (`pk = 2,241 B`, `dk = 32 B`, `ct = 4,433 B`, `ss = 32 B`, `w = 67`, `w_r = w_e = 76`). Before freezing Pool V4 constants, confirm that the final published NIST FIPS HQC draft and chosen Rust/WASM crate keep these exact sizes, even `w_r` and `w_e`, deterministic internal entry points, and top-3-bit padding checks.
 2. **112-byte sealed `payer_hint` in the contact record. Decided 2026-12-11: keep it.** Sealing `recipient_address || receiver || ss_combined` inside `payer_hint` (5,681 B, 184 felts vs 5,569 B, 180 felts without it, a 4-felt trade-off) lets fresh-device payer recovery run in one symmetric AEAD call per contact record with zero registry lookups and zero KEM calls. Confirm this 4-felt trade-off and the equivalent `k_payer_hint` / `k_payer` compromise scope are accepted.
-3. **Note plaintext size. Decided 2026-12-11:** `PAYLOAD_LENGTH = 10` (254-byte plaintext), so that P1's 206-byte creation backup fits with 48 bytes spare (Section 6.4). The P1 specification still has to define four things this spec leaves open. The standard refund note needs a nonce and tag derived from the policy nonce, so the wallet can rebuild it byte for byte from the seed. Those tags need their own HMAC label, so they can never equal a change channel's counter tags. The refund's associated data `note_ad` contains a counter, so P1 must fix that field for refunds (or store a change counter in the backup, which makes it 214 bytes and still fits). Outcome notes need tags that do not hold contact counter reservations, because an outcome may settle months later or never.
+3. **Note plaintext size and P1 recovery. Decided 2026-12-11:** `PAYLOAD_LENGTH = 10` gives a 254-byte plaintext, so the 206-byte creation backup fits with 48 bytes spare. P1 derives the refund nonce and a separately labelled refund tag from the policy nonce and fixes the associated-data counter to zero. Outcome tags derive from the note nonce under a separate label and do not reserve contact counters. The wallet scans them from authenticated checkpoint or leaf starts, verifies split values against the note commitment, and reports a missing settlement event as incomplete recovery. Sections 6.4 and 7.2 specify the layouts and scan rules.
 4. **Ledger fallback rollout. Decided 2026-12-11: Phase 2 only (ADR-0030).** Phase 1 (a standalone Templar root, with the Ledger as an external signer) is not offered.
 5. **Outis root HKDF salt. Checked 2026-12-11:** Outis's `wallet/packages/core/src/keys.ts` calls `hkdf(sha256, seed, undefined, "outis/seed/v1", 32)`, which is the empty salt. Confirm Outis computes `root = HKDF-SHA256(seed, info = "outis/seed/v1")` with RFC 5869 empty salt (32 zero bytes). Templar itself treats the 32-byte `root` as an opaque input.
 6. **Pool V4 contract interface additions. Answered by `docs/pool-v4-spec.md`.** Pool V4 adds `register(receiver, pk_kem)` (write-once, caller-only, 114 payload felts, writing `registry_commitments[caller]`), `publish_contact(record)` (184 payload felts, emitting a contiguous `contact_index`), `contact_count`, the five running accumulators and their checkpoints, all readable with `starknet_getStorageProof`. Decided 2026-12-11 (ADR-0030): the pool does not refuse a `receiver` registered under another address.

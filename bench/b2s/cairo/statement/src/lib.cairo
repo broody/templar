@@ -51,3 +51,33 @@ pub mod R0Statement {
             .unwrap_syscall();
     }
 }
+
+/// Virtual-execution account for the P1 policy relation.
+#[starknet::contract(account)]
+pub mod P1Statement {
+    use starknet::syscalls::{
+        get_class_hash_at_syscall, get_execution_info_v3_syscall, send_message_to_l1_syscall,
+    };
+    use starknet::{SyscallResultTrait, get_caller_address, get_contract_address};
+    use templar_b2s_relation::policy::spend;
+
+    #[storage]
+    struct Storage {}
+
+    #[external(v0)]
+    fn __validate__(self: @ContractState, data: Span<felt252>) -> felt252 {
+        super::prove_only();
+        'VALID'
+    }
+
+    #[external(v0)]
+    fn __execute__(ref self: ContractState, data: Span<felt252>) {
+        assert(get_caller_address().into() == 0, 'OS_ONLY');
+        let chain = get_execution_info_v3_syscall().unwrap_syscall().tx_info.chain_id;
+        let [_, pool, binding] = spend(chain, data);
+        let class_hash = get_class_hash_at_syscall(get_contract_address()).unwrap_syscall();
+        send_message_to_l1_syscall(
+            0, array![class_hash.into(), 'TMPZP1_DIRECT_B2S', chain, pool, binding].span(),
+        ).unwrap_syscall();
+    }
+}

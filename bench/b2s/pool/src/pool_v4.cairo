@@ -7,7 +7,7 @@
 //! - The depth-32 tree keeps V3's block-height root window and adds the complete-left-node
 //!   frontier rule.
 //! - Spend binding uses `TMR0_BIND_B2S` matching `templar_b2s_relation::spend::spend`.
-//! - Policy notes (`apply_policy_spend`, `P1` verifier kind) are excluded from this phase.
+//! - Policy spends use their own P1 verifier kind and settlement entry point.
 //!
 //! B1 (`docs/pool-v4-spec.md` §11) adds post-quantum delivery:
 //! - 310-byte note ciphertexts (`spend.cairo`);
@@ -20,8 +20,9 @@
 //! `propose`/`apply`/`cancel`, two-step ownership, events, views, and no fees or gating.
 use starknet::ContractAddress;
 
-/// The verifier kind supported by Pool V4 (R0 spends only).
+/// The verifier kinds supported by Pool V4.
 pub const R0: felt252 = 'R0';
+pub const P1: felt252 = 'P1';
 
 /// A checkpoint of each accumulator every this many events of its stream (pool V4 spec §7.5).
 pub const CHECKPOINT_INTERVAL: u64 = 1024;
@@ -83,6 +84,10 @@ pub trait IPoolV4<TState> {
         ciphertext: Span<felt252>,
     );
     fn apply_spend(ref self: TState, spend: crate::spend::Spend, proof: Span<felt252>);
+    fn apply_policy_spend(
+        ref self: TState, spend: crate::policy::PolicySpend, data: Span<felt252>,
+        ciphertexts: Span<Span<felt252>>, proof: Span<felt252>,
+    );
     fn apply_spend_with_invoke(
         ref self: TState,
         spend: crate::spend::Spend,
@@ -107,14 +112,15 @@ pub trait IPoolV4<TState> {
     fn get_accumulators(self: @TState) -> Accumulators;
     /// Returns `(value, block)` of checkpoint `k` of `stream`, or `(0, 0)` if none was written.
     fn get_checkpoint(self: @TState, stream: felt252, k: u64) -> (felt252, u64);
-    /// Sets the R0 verifier and the initial shadow-class allowlist once, before any deposit.
+    /// Sets both verifiers and the initial shadow-class allowlist once, before any deposit.
     fn initialize(
         ref self: TState,
         r0_verifier: ContractAddress,
+        p1_verifier: ContractAddress,
         shadow_classes: Span<starknet::ClassHash>,
     );
     /// Proposes an owner change applicable within `[eta, eta + T]`.
-    /// `key` is `R0` (value: verifier address) or a shadow class hash (value: 1 allow, 0 disallow).
+    /// `key` is `R0` or `P1` (value: verifier address), or a shadow class hash (value: 1 or 0).
     fn propose(ref self: TState, key: felt252, value: felt252);
     fn apply(ref self: TState, key: felt252);
     fn cancel(ref self: TState, key: felt252);
@@ -153,6 +159,7 @@ pub mod PoolV4 {
         COMPUTE, ExecutionIntent, INVOKE, MAX_NOTES, OpenNoteDeposit, hash_intent_of,
         identity_commitment, partial_commitment, selector_of,
     };
+    use crate::policy::{PolicySpend, FIXED, MAX_POLICY_DATA, call_controller, key, policy_binding};
     use core::poseidon::poseidon_hash_span;
     use crate::spend::{
         IERC20Dispatcher, IERC20DispatcherTrait, IVerifierDispatcher, IVerifierDispatcherTrait,
@@ -163,7 +170,7 @@ pub mod PoolV4 {
     use super::{
         ACC_ASSET_TAG, ACC_CONTACT_TAG, ACC_NF_TAG, ACC_NOTE_TAG, ACC_OPEN_TAG, Accumulators,
         CHECKPOINT_INTERVAL, CONTACT_ITEM_TAG, CONTACT_RECORD_BYTES, CONTACT_RECORD_FELTS, Counts,
-        Parameters, R0, REGISTRY_COMMIT_TAG, REGISTRY_ENTRY_BYTES, REGISTRY_PK_FELTS,
+        Parameters, R0, P1, REGISTRY_COMMIT_TAG, REGISTRY_ENTRY_BYTES, REGISTRY_PK_FELTS,
     };
 
     component!(path: tree_v4_component, storage: tree, event: TreeEvent);
@@ -181,9 +188,9 @@ pub mod PoolV4 {
     pub struct Storage {
         owner: ContractAddress,
         pending_owner: ContractAddress,
-        /// Keyed by verifier kind (`R0`).
+        /// Keyed by verifier kind (`R0` or `P1`).
         verifiers: Map<felt252, ContractAddress>,
-        /// Proposals keyed by `R0` or a shadow class hash. `pending_etas == 0` means no proposal.
+        /// Proposals keyed by a verifier kind or a shadow class hash. Zero eta means no proposal.
         pending_values: Map<felt252, felt252>,
         pending_etas: Map<felt252, u64>,
         expiry_window: u64,
@@ -233,6 +240,7 @@ pub mod PoolV4 {
         OwnershipTransferred: OwnershipTransferred,
         RecipientRegistered: RecipientRegistered,
         ContactPublished: ContactPublished,
+        PolicySettled: PolicySettled,
     }
 
     #[derive(Drop, starknet::Event, PartialEq, Debug)]
@@ -261,6 +269,18 @@ pub mod PoolV4 {
         pub asset: felt252,
         pub recipient: ContractAddress,
         pub amount: u128,
+    }
+
+    #[derive(Drop, starknet::Event, PartialEq, Debug)]
+    pub struct PolicySettled {
+        pub nullifier: felt252,
+        pub controller: ContractAddress,
+        pub handle: felt252,
+        pub policy_id: felt252,
+        pub outcome: u8,
+        pub x: u128,
+        pub first_index: u64,
+        pub by_controller: bool,
     }
 
     /// Indexers must read this event from the pool's address only.
@@ -388,6 +408,65 @@ pub mod PoolV4 {
             self.held.write(asset, self.held.read(asset) + amount.into());
             self.publish(self.note(asset, amount, inner), digest, ciphertext);
             self.emit(Deposited { asset, amount });
+            self.locked.write(false);
+        }
+
+        fn apply_policy_spend(
+            ref self: ContractState, spend: PolicySpend, data: Span<felt252>,
+            ciphertexts: Span<Span<felt252>>, proof: Span<felt252>,
+        ) {
+            self.start();
+            let this = get_contract_address();
+            assert(spend.chain == get_tx_info().unbox().chain_id, 'WRONG_CHAIN');
+            assert(spend.pool == this, 'WRONG_POOL');
+            assert(spend.token != 0 && below_bound(spend.token), 'BAD_ASSET');
+            assert(ciphertexts.len() == 2, 'CIPHERTEXT_COUNT');
+            let binding = policy_binding(@spend);
+            assert(binding == spend.binding, 'BAD_BINDING');
+            let mut notes: Array<(Digest, felt252, Span<felt252>)> = array![];
+            let deliveries = [spend.delivery0, spend.delivery1];
+            for j in 0..2_u32 {
+                let cm_words = spend.commitments.slice(2 * j, 2);
+                let cm = read_digest(cm_words);
+                let ct = *ciphertexts.at(j);
+                let delivery = *deliveries.span().at(j);
+                if is_zero(cm) {
+                    assert(ct.is_empty() && delivery == 0, 'INACTIVE_PAYLOAD');
+                } else {
+                    assert(delivery != 0 && delivery_digest(ct) == delivery, 'DELIVERY');
+                    notes.append((cm, delivery, ct));
+                }
+            }
+            let public = array![spend.chain, this.into(), binding];
+            let verifier = self.verifiers.read(P1);
+            assert(verifier.into() != 0, 'NO_POLICY_VERIFIER');
+            assert(IVerifierDispatcher { contract_address: verifier }.verify(proof, public.span()), 'PROOF_REJECTED');
+            assert(self.tree.root_is_valid(read_u256(spend.root)), 'UNKNOWN_ROOT');
+            let nf = read_u256(spend.nullifier);
+            self.spend_nullifier(nf);
+            assert(data.len() <= MAX_POLICY_DATA, 'POLICY_DATA_LIMIT');
+            assert(poseidon_hash_span(data) == spend.data, 'POLICY_DATA');
+            assert(spend.index < 4 && (spend.kind == 1 || spend.kind == 2), 'POLICY_KIND');
+            assert((spend.kind == 1) == (spend.x == 0), 'POLICY_X');
+            let block = get_block_number();
+            assert(block >= spend.not_before, 'POLICY_NOT_BEFORE');
+            let w = spend.withdrawal;
+            assert((w.recipient.into() != 0) == (w.amount != 0), 'BAD_WITHDRAWAL');
+            if spend.index == 0 {
+                assert(spend.kind == FIXED && w.amount == 0 && !is_zero(read_digest(spend.commitments.slice(0, 2))), 'REFUND_SHAPE');
+            }
+            let by_controller = block <= spend.deadline;
+            if by_controller { call_controller(@spend, this, data); }
+            else { assert(spend.index == 0, 'POLICY_EXPIRED'); }
+            let first = self.tree.tree_count.read();
+            if !notes.is_empty() { self.append_notes(notes.span()); }
+            if w.amount != 0 { self.pay_out(spend.token, w.recipient, w.amount); }
+            else { assert(!notes.is_empty(), 'EMPTY_OUTPUT'); }
+            self.emit(PolicySettled {
+                nullifier: key(nf), controller: spend.controller, handle: spend.handle,
+                policy_id: key(read_u256(spend.policy_id)), outcome: spend.index, x: spend.x,
+                first_index: first, by_controller,
+            });
             self.locked.write(false);
         }
 
@@ -626,14 +705,18 @@ pub mod PoolV4 {
         fn initialize(
             ref self: ContractState,
             r0_verifier: ContractAddress,
+            p1_verifier: ContractAddress,
             shadow_classes: Span<ClassHash>,
         ) {
             self.only_owner();
             assert(self.verifiers.read(R0).into() == 0, 'INITIALIZED');
             assert(self.tree.tree_count.read() == 0, 'TREE_NOT_EMPTY');
             assert(r0_verifier.into() != 0, 'ZERO_VERIFIER');
+            assert(p1_verifier.into() != 0, 'ZERO_VERIFIER');
             self.verifiers.write(R0, r0_verifier);
+            self.verifiers.write(P1, p1_verifier);
             self.emit(VerifierChanged { kind: R0, verifier: r0_verifier });
+            self.emit(VerifierChanged { kind: P1, verifier: p1_verifier });
             for class_hash in shadow_classes {
                 assert((*class_hash).into() != 0, 'ZERO_CLASS');
                 self.shadow_classes.write(*class_hash, true);
@@ -805,9 +888,9 @@ pub mod PoolV4 {
         (inner, data.slice(DIGEST_FELTS, 10))
     }
 
-    /// Returns whether a proposal key names the R0 verifier. Any other key is a shadow class hash.
+    /// Returns whether a proposal key names a verifier. Other keys name shadow class hashes.
     fn is_kind(key: felt252) -> bool {
-        key == R0
+        key == R0 || key == P1
     }
 
     /// Pulls `amount` of an ERC20 from `from`, checking both exact balance deltas (F17).

@@ -170,7 +170,7 @@ fn setup_e2e(shadow_classes: Span<ClassHash>) -> E2EEnv {
     array![route].span().serialize(ref args);
     let router = deploy("RoutingAdapter", args);
     let pool = IPoolV4Dispatcher { contract_address: pool_addr };
-    pool.initialize(router, shadow_classes);
+    pool.initialize(router, router, shadow_classes);
     let a = IERC20Dispatcher { contract_address: deploy("E2EToken", array![me.into(), 1000000, 0]) };
     let b = IERC20Dispatcher { contract_address: deploy("E2EToken", array![me.into(), 1000000, 0]) };
     a.approve(pool_addr, 1000000);
@@ -827,7 +827,7 @@ fn bench_pool(label: ByteArray, store_nodes: bool) {
     );
     let pool = IPoolV4Dispatcher { contract_address: pool_addr };
     let tree = ITreeV4Dispatcher { contract_address: pool_addr };
-    pool.initialize(verifier, array![].span());
+    pool.initialize(verifier, verifier, array![].span());
     let a = IERC20Dispatcher { contract_address: deploy("E2EToken", array![me.into(), 1000000000, 0]) };
     let b = IERC20Dispatcher { contract_address: deploy("E2EToken", array![me.into(), 1000000000, 0]) };
     let nft = deploy("TestERC721", array![]);

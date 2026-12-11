@@ -92,7 +92,7 @@ fn setup_routed_pool(
     array![route].span().serialize(ref args);
     let router = deploy("RoutingAdapter", args);
     let pool = IPoolV4Dispatcher { contract_address: pool_addr };
-    pool.initialize(router, shadow_classes);
+    pool.initialize(router, router, shadow_classes);
     (pool, ITreeV4Dispatcher { contract_address: pool_addr }, router, statement, class)
 }
 

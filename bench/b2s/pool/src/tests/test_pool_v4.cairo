@@ -119,7 +119,8 @@ fn fresh(store_nodes: bool) -> Env {
 /// Initializes PoolV4 with an accepting mock verifier and deposits 1,000 units of ERC20.
 fn env_with(store_nodes: bool) -> Env {
     let e = fresh(store_nodes);
-    e.pool.initialize(deploy("MockVerifier", array![1]), array![].span());
+    let init_verifier = deploy("MockVerifier", array![1]);
+    e.pool.initialize(init_verifier, init_verifier, array![].span());
     e.pool.deposit(e.erc20.contract_address, 1000, digest(7), payload(1));
     e
 }
@@ -325,7 +326,8 @@ fn constructor_checks_its_parameters() {
     );
     assert_eq!(p.get_owner(), me);
     assert_eq!(p.get_verifier(R0), addr(0));
-    assert_eq!(reason(safe.get_verifier('P1')), 'VERIFIER_KIND');
+    assert_eq!(p.get_verifier('P1'), addr(0));
+    assert_eq!(reason(safe.get_verifier('R1')), 'VERIFIER_KIND');
 }
 
 #[test]
@@ -368,15 +370,15 @@ fn initialize_once_by_the_owner() {
     let shadow: ClassHash = 0x5ad0.try_into().unwrap();
     let none = array![].span();
     start_cheat_caller_address(e.pool.contract_address, addr(STRANGER));
-    assert_eq!(reason(e.safe.initialize(r0, none)), 'NOT_OWNER');
+    assert_eq!(reason(e.safe.initialize(r0, r0, none)), 'NOT_OWNER');
     stop_cheat_caller_address(e.pool.contract_address);
-    assert_eq!(reason(e.safe.initialize(addr(0), none)), 'ZERO_VERIFIER');
+    assert_eq!(reason(e.safe.initialize(addr(0), addr(0), none)), 'ZERO_VERIFIER');
     assert_eq!(
-        reason(e.safe.initialize(r0, array![0.try_into().unwrap()].span())),
+        reason(e.safe.initialize(r0, r0, array![0.try_into().unwrap()].span())),
         'ZERO_CLASS',
     );
     let mut spy = spy_events();
-    e.pool.initialize(r0, array![shadow].span());
+    e.pool.initialize(r0, r0, array![shadow].span());
     let pool = e.pool.contract_address;
     spy.assert_emitted(
         @array![
@@ -386,7 +388,7 @@ fn initialize_once_by_the_owner() {
     );
     assert_eq!(e.pool.get_verifier(R0), r0);
     assert!(e.pool.is_shadow_class(shadow));
-    assert_eq!(reason(e.safe.initialize(r0, none)), 'INITIALIZED');
+    assert_eq!(reason(e.safe.initialize(r0, r0, none)), 'INITIALIZED');
     e.pool.deposit(e.erc20.contract_address, 10, digest(7), payload(1));
     assert_eq!(e.tree.get_leaf_count(), 1);
 }
@@ -396,7 +398,8 @@ fn initialize_once_by_the_owner() {
 fn initialize_requires_an_empty_tree() {
     let e = fresh(true);
     store(e.pool.contract_address, selector!("tree_count"), array![1].span());
-    e.pool.initialize(deploy("MockVerifier", array![1]), array![].span());
+    let init_verifier = deploy("MockVerifier", array![1]);
+    e.pool.initialize(init_verifier, init_verifier, array![].span());
 }
 
 // ---------------------------------------------------------------- timelock (§8.4)
@@ -473,7 +476,7 @@ fn timelock_for_r0_verifier() {
         ),
         'VERIFIER_ADDRESS',
     );
-    assert_eq!(reason(e.safe.get_verifier('P1')), 'VERIFIER_KIND');
+    assert!(e.pool.get_verifier('P1').into() != 0);
     assert_eq!(reason(e.safe.get_verifier('R1')), 'VERIFIER_KIND');
 }
 
@@ -675,7 +678,7 @@ fn r0_spends_through_a_routing_adapter() {
     let mut args = array![e.pool.contract_address.into(), R0];
     array![route].span().serialize(ref args);
     let adapter = deploy("RoutingAdapter", args);
-    e.pool.initialize(adapter, array![].span());
+    e.pool.initialize(adapter, adapter, array![].span());
     e.pool.deposit(e.erc20.contract_address, 1000, digest(7), payload(1));
 
     let sp = withdraw(e, 3000, 100);
@@ -966,8 +969,8 @@ fn pool_v4_tree_roots_agree_between_modes() {
     let p_frontier = IPoolV4Dispatcher { contract_address: frontier_addr };
     let t_nodes = ITreeV4Dispatcher { contract_address: nodes_addr };
     let t_frontier = ITreeV4Dispatcher { contract_address: frontier_addr };
-    p_nodes.initialize(verifier, array![].span());
-    p_frontier.initialize(verifier, array![].span());
+    p_nodes.initialize(verifier, verifier, array![].span());
+    p_frontier.initialize(verifier, verifier, array![].span());
 
     // Identical leaf commitments (via spends, which embed commitments directly regardless of pool address).
     let mut seed: felt252 = 100;

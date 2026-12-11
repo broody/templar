@@ -82,7 +82,7 @@ fn env() -> Env {
         array![test_address().into(), 0, E.into(), Q.into(), W.into(), T.into()],
     );
     let p = IPoolV4Dispatcher { contract_address: pool };
-    p.initialize(verifier, array![].span());
+    p.initialize(verifier, verifier, array![].span());
     let a = IERC20Dispatcher {
         contract_address: deploy("E2EToken", array![test_address().into(), 1000000, 0]),
     };
