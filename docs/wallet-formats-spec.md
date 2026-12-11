@@ -1242,7 +1242,7 @@ Every protocol object has a fixed byte length and a fixed Starknet felt count.
 
 ### 9.2 Calldata Comparison Against Today (Legacy X25519 Sealed Boxes)
 
-Pool V4 today (`bench/b2s/pool/src/spend.cairo`) uses legacy 304-byte X25519 sealed boxes (`PAYLOAD_LENGTH = 10` felts per note). Moving public-key work to a one-time contact record keeps per-spend calldata the same while upgrading to post-quantum hybrid delivery.
+Before B1, Pool V4 (`bench/b2s/pool/src/spend.cairo`) used legacy 304-byte X25519 sealed boxes (`PAYLOAD_LENGTH = 10` felts per note). B1 moved it to the 310-byte note in the same 10 felts. Moving public-key work to a one-time contact record keeps per-spend calldata the same while upgrading to post-quantum hybrid delivery.
 
 | Operation | Legacy X25519 (`PAYLOAD_LENGTH = 10`) | Post-quantum (`PAYLOAD_LENGTH = 10`) | Delta |
 | --- | --- | --- | --- |

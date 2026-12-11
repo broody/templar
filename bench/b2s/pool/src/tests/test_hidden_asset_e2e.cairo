@@ -346,13 +346,13 @@ fn routed_setup() -> RoutedEnv {
             (
                 pool_addr,
                 Event::AssetRegistered(
-                    AssetRegistered { asset: nft_asset, standard: ERC721, contract: nft, id: 42 },
+                    AssetRegistered { position: 0, asset: nft_asset, standard: ERC721, contract: nft, id: 42 },
                 ),
             ),
             (
                 pool_addr,
                 Event::AssetRegistered(
-                    AssetRegistered { asset: multi_asset, standard: ERC1155, contract: multi, id: 7 },
+                    AssetRegistered { position: 1, asset: multi_asset, standard: ERC1155, contract: multi, id: 7 },
                 ),
             ),
         ],

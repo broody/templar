@@ -12,6 +12,9 @@ Status: **draft, revision 3.** This is TODO A3, under
 - Revision 3 applies both reviewers' delta check of revision 2 (CONDITIONAL GO from each). Every
   checkpoint is now triggered by the event's own position (§7.5), and route admission is
   specified (§9.5).
+- **B1 is built and reviewed** in `bench/b2s` (2026-12-11), as §11 lists. The code follows this
+  spec's names, field orders and formulas with no deviation. Where a §12 test had to adapt to
+  snforge or Starknet limits, §12 says how.
 
 This spec has two layers:
 - **As built.** Pool V4 and its routing adapter as they stand in [`bench/b2s/pool`](../bench/b2s/pool),
@@ -147,7 +150,9 @@ ContactPublished    { contact_index: u64, record: Span<felt252> }
   theirs (`index` and `contact_index`).
 - `address` is a key, so a payer can fetch one entry by address with `starknet_getEvents`.
 - `RecipientRegistered` has 117 data felts and `ContactPublished` 186, both under Starknet's
-  300-felt event data limit. B1 confirms the limit on the target Starknet version.
+  300-felt event data limit. snforge 0.63 enforces that limit (an event with 301 data felts
+  stops the run), and B1's tests pass under it. The target Starknet version's own constants are
+  still to check before deployment.
 
 ## 4. Deposits (as built)
 
@@ -577,12 +582,18 @@ example `REENTRANCY` instead of the refusal it means to check).
 - Each accumulator must equal the fold of the events the pool emitted.
 - Change one byte of one event's input and show the test fails, then put it back.
 - If Starknet lets a caller catch a failed inner call, show that a caught pool revert leaves the
-  accumulators and the emitted events consistent.
+  accumulators and the emitted events consistent. As built, a spend that fails in `pay_out`, after
+  its nullifiers and notes were folded and across a checkpoint boundary, leaves every
+  accumulator, count and checkpoint unchanged. Events can't be checked in snforge, whose spy
+  records events of a call that later reverts.
 
 **Checkpoints:**
 - Lower the interval in a test build, or publish enough events, so each stream writes at least
   two checkpoints. At least one stream also runs at the production interval of 1,024, for example
-  1,024 contact records.
+  1,024 contact records. As built, the contact test starts at record 1,000 with the reference's
+  accumulator, because Starknet allows at most 1,000 events per transaction and a test is one
+  transaction. It then publishes records 1,000 to 1,024 across the real boundary. Every stream is
+  tested at k = 1 and k = 2, by presetting its count and accumulator with `store`.
 - For the note stream, put a checkpoint boundary in the middle of an `insert_two`, of a 3-note
   append and of a 4-note append. Each checkpoint must be written exactly once, with the
   accumulator after the boundary note.
@@ -596,7 +607,9 @@ example `REENTRANCY` instead of the refusal it means to check).
   checkpoint key.
 - Publish the addresses and event layouts as vectors (§3.3).
 
-**Existing behaviour:** all 181 existing pool tests pass after their vectors are regenerated.
+**Existing behaviour:** all 181 existing pool tests pass after their vectors are regenerated. As
+built, 13 event assertions gained `position`, and one payload test now refuses word 9 at `2^248`
+instead of `2^200`.
 
 **Measurements:** add `register`, `publish_contact` and a spend with the accumulators to the
 warm-pool gas table in `bench/b2s/README.md`.

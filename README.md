@@ -134,13 +134,14 @@ data.
 
 Status:
 - R0 and pool V4 are implemented, in [`bench/b2s`](bench/b2s/README.md). 47 standalone checks run
-  against an independent `hashlib` reference, and 181 pool tests pass. They cover every spend
+  against an independent `hashlib` reference, and 204 pool tests pass. They cover every spend
   shape from deposit to spend, open notes, shadow accounts and NFT deposits.
 - An independent Math Reviewer found no Critical, High or Medium issues.
 - Post-quantum receiving is specified in [the wallet formats spec](docs/wallet-formats-spec.md).
   It covers root-derived keys, the registry, contacts, notes, recovery and viewing keys. A Python
-  reference with 43 checks is in [`bench/wallet-formats`](bench/wallet-formats/README.md). Pool V4
-  doesn't implement the registry and contacts yet.
+  reference with 45 checks is in [`bench/wallet-formats`](bench/wallet-formats/README.md). Pool V4
+  implements the registry, contact records, the 310-byte notes and the running accumulators, tested
+  against that reference ([pool V4 spec](docs/pool-v4-spec.md)).
 - Not done yet: policy notes, a client SDK, a run on a phone or in a browser, and a deployment.
 
 ## Repository map

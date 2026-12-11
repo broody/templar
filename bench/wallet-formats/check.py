@@ -2824,6 +2824,125 @@ def test_completeness_event_accumulators() -> None:
     assert res_ba.completeness.auth_context_mismatch is True
 
 
+def _spam_record(i: int) -> list[int]:
+    """A contact record that passes the pool's checks but means nothing (pool V4 spec §7.2)."""
+    return [(i * 1000 + j + 1) for j in range(kem.CONTACT_RECORD_FELTS)]
+
+
+def test_pool_contract_checks_and_checkpoints() -> None:
+    """The simulated pool runs the contract's checks only, and writes each checkpoint once."""
+    pool = recovery.SimulatedPool(SN_SEPOLIA, SAMPLE_POOL, checkpoint_interval=4)
+
+    # Contract checks only: spam-shaped records and entries pass, wallet validation doesn't run.
+    for i in range(9):
+        pool.set_block(10 + i)
+        assert pool.publish_contact(_spam_record(i)) == i
+    # The last byte of pk_hqc has its unused top bits set: in range for the pool, invalid for a wallet.
+    junk_recv, junk_pk = [5, 6], [7] * (kem.REGISTRY_PK_FELTS - 1) + [0xFF]
+    pool.register(0x0999, junk_recv, junk_pk)
+    expect_error(lambda: pool.lookup_registry(0x0999), "lookup of a malformed entry")
+    assert 0x0999 not in pool.snapshot().registry
+
+    # The contract refusals.
+    expect_error(lambda: pool.publish_contact(_spam_record(0)[:-1]), "183-felt record")
+    big = _spam_record(0)
+    big[0] = 1 << 248
+    expect_error(lambda: pool.publish_contact(big), "record word 0 at 2^248")
+    last = _spam_record(0)
+    last[-1] = 1 << 64
+    expect_error(lambda: pool.publish_contact(last), "record word 183 at 2^64")
+    expect_error(lambda: pool.register(0, junk_recv, junk_pk), "zero caller")
+    expect_error(lambda: pool.register(0x0998, [0, 0], junk_pk), "zero receiver")
+    expect_error(lambda: pool.register(0x0998, [1 << 128, 0], junk_pk), "receiver half at 2^128")
+    expect_error(lambda: pool.register(0x0998, junk_recv, [0] * kem.REGISTRY_PK_FELTS), "all-zero pk_kem")
+    expect_error(lambda: pool.register(0x0998, junk_recv, junk_pk[:-1]), "111-felt pk_kem")
+    bad_pk = list(junk_pk)
+    bad_pk[-1] = 1 << 128
+    expect_error(lambda: pool.register(0x0998, junk_recv, bad_pk), "pk_kem word 111 at 2^128")
+    expect_error(lambda: pool.register(0x0999, junk_recv, junk_pk), "second registration")
+
+    # Checkpoints after records 3 and 7 (positions + 1 = 4 and 8), each with its own block.
+    auth = pool.authenticated_state()
+    acc = 0
+    for i in range(9):
+        digest = poseidon.contact_record_digest(kem.CONTACT_RECORD_BYTES, tuple(_spam_record(i)))
+        acc = poseidon.acc_contact_step(acc, i, digest)
+        if i == 3:
+            assert auth.checkpoints[(poseidon.ACC_CONTACT_TAG, 1)] == (acc, 13)
+        if i == 7:
+            assert auth.checkpoints[(poseidon.ACC_CONTACT_TAG, 2)] == (acc, 17)
+    assert acc == auth.contact_accumulator
+    assert (poseidon.ACC_CONTACT_TAG, 3) not in auth.checkpoints
+    assert auth.registration_contact_counts[0x0999] == 9
+
+    # Notes: a spend straddling a boundary writes the checkpoint after the boundary note only.
+    notes_pool = recovery.SimulatedPool(SN_SEPOLIA, SAMPLE_POOL, checkpoint_interval=4)
+    words = [i + 1 for i in range(notes.PAYLOAD_LENGTH)]
+    for i in range(3):
+        notes_pool.deposit_erc20(SAMPLE_TOKEN, 10 + i, bytes([0x40 + i]) * 32, words)
+    note_acc_3 = notes_pool.authenticated_state().note_accumulator
+    notes_pool.apply_spend(
+        (bytes([0x51]) * 32, bytes([0x52]) * 32),
+        ((bytes([0x61]) * 32, words), (bytes([0x62]) * 32, words)),
+    )
+    a = notes_pool.authenticated_state()
+    cm3 = bytes([0x61]) * 32
+    expected = poseidon.acc_note_step(note_acc_3, 3, cm3, notes.delivery_digest(words))
+    assert a.checkpoints[(poseidon.ACC_NOTE_TAG, 1)][0] == expected != a.note_accumulator
+    assert (poseidon.ACC_NF_TAG, 1) not in a.checkpoints and a.nullifier_count == 2
+
+
+def test_contact_stream_late_start() -> None:
+    """A new device starts at index 0's registration and still proves the stream (formats §7.1)."""
+    w_a = keys.WalletRoot(ROOT_A)
+    alice = w_a.account(SN_SEPOLIA, SAMPLE_POOL, 0)
+    bob = keys.WalletRoot(ROOT_B).account(SN_SEPOLIA, SAMPLE_POOL, 0)
+    alice_entry = kem.derive_combined_keypair(alice).registry_entry(alice.receiver)
+    bob_entry = kem.derive_combined_keypair(bob).registry_entry(bob.receiver)
+
+    pool = recovery.SimulatedPool(SN_SEPOLIA, SAMPLE_POOL, checkpoint_interval=4)
+    for i in range(9):  # spam from before Alice joined
+        pool.publish_contact(_spam_record(i))
+    alice_commit = pool.register(SAMPLE_ADDR_A, *alice_entry.to_felts())  # c0 = 9
+    pool.register(SAMPLE_ADDR_B, *bob_entry.to_felts())
+    opened = kem.open_contact(alice, SAMPLE_ADDR_B, bob_entry, auth=pool.authenticated_state())
+    pool.publish_contact(opened.record.to_felts())  # index 9
+    for i in range(9, 12):
+        pool.publish_contact(_spam_record(i))  # indexes 10..12
+    snap = pool.snapshot()
+    auth = snap.auth
+
+    start, value, _block = recovery.contact_stream_start(auth, SAMPLE_ADDR_A, alice_commit)
+    assert start == 8  # floor(9 / 4) * 4: records 8 and up are still scanned
+    assert recovery.verify_contact_suffix(snap.contacts, start, value, auth)
+
+    # A dishonest RPC can't make the wallet skip, reorder or change a record.
+    dropped = tuple(ev for ev in snap.contacts if ev.contact_index != 9)
+    assert not recovery.verify_contact_suffix(dropped, start, value, auth)
+    changed = tuple(
+        recovery.ContactPublishedEvent(ev.contact_index, ev.words[:-1] + (ev.words[-1] ^ 1,))
+        if ev.contact_index == 10
+        else ev
+        for ev in snap.contacts
+    )
+    assert not recovery.verify_contact_suffix(changed, start, value, auth)
+    assert not recovery.verify_contact_suffix(snap.contacts, start, value + 1, auth)
+
+    # A wrong address, or a copy's commitment, means a fold from record 0, which also verifies.
+    copy_commit = pool.register(0x0777, *alice_entry.to_felts())
+    snap2 = pool.snapshot()
+    assert recovery.contact_stream_start(snap2.auth, 0x0777, alice_commit) == (0, 0, 0)
+    assert recovery.contact_stream_start(snap2.auth, SAMPLE_ADDR_A, copy_commit) == (0, 0, 0)
+    assert recovery.verify_contact_suffix(snap2.contacts, 0, 0, snap2.auth)
+    # An index 0 registered before the first checkpoint starts at 0 (checkpoint 0 is implicit).
+    early = recovery.SimulatedPool(SN_SEPOLIA, SAMPLE_POOL, checkpoint_interval=4)
+    early_commit = early.register(SAMPLE_ADDR_A, *alice_entry.to_felts())
+    early.publish_contact(_spam_record(0))
+    assert recovery.contact_stream_start(
+        early.authenticated_state(), SAMPLE_ADDR_A, early_commit
+    ) == (0, 0, 0)
+
+
 def test_registry_write_once_and_copies() -> None:
     """Verify the write-once rule, that copied entries change nothing, and pre-registration self-validation."""
     w_a = keys.WalletRoot(ROOT_A)
@@ -3093,6 +3212,8 @@ TESTS: list[tuple[str, Callable[[], None]]] = [
     ("registry_entry_roundtrips_and_rejections", test_registry_entry_roundtrips_and_rejections),
     ("registry_entry_authentication", test_registry_entry_authentication),
     ("registry_write_once_and_copies", test_registry_write_once_and_copies),
+    ("pool_contract_checks_and_checkpoints", test_pool_contract_checks_and_checkpoints),
+    ("contact_stream_late_start", test_contact_stream_late_start),
     ("combiner_properties", test_combiner_properties),
     ("contact_record_roundtrip_and_recovery", test_contact_record_roundtrip_and_recovery),
     ("contact_record_negative_cases", test_contact_record_negative_cases),
@@ -3116,8 +3237,16 @@ TESTS: list[tuple[str, Callable[[], None]]] = [
     ("vectors_match_checked_in_file", test_vectors_match_checked_in_file),
 ]
 
+def test_pool_vectors_match_checked_in_file() -> None:
+    """The Cairo B1 vectors regenerate byte for byte from the reference (about 15 s)."""
+    from reference import pool_vectors
+
+    assert pool_vectors.CAIRO_PATH.read_text(encoding="utf-8") == pool_vectors.generate_cairo()
+
+
 EXTRA_TESTS: list[tuple[str, Callable[[], None]]] = [
     ("hqc_kat_all", test_hqc_kat_all),
+    ("pool_vectors_match_checked_in_file", test_pool_vectors_match_checked_in_file),
 ]
 
 

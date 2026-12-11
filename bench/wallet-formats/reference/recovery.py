@@ -7,7 +7,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from . import blake, kem, keys, notes, poseidon, viewing
-from .encoding import check_address_felt, check_nonzero_bytes, check_u32, check_u64, check_u128
+from .encoding import (
+    check_address_felt,
+    check_nonzero_bytes,
+    check_u32,
+    check_u64,
+    check_u128,
+    felts_to_bytes,
+)
 
 TREE_DEPTH = 32
 TAG_WINDOW_SIZE = 64
@@ -135,15 +142,45 @@ class PoolSnapshot:
         return {ev.asset: ev for ev in self.asset_events}
 
 
-class SimulatedPool:
-    """In-memory Pool V4 simulator for end-to-end and multi-device recovery tests."""
+CHECKPOINT_INTERVAL = 1024
 
-    def __init__(self, chain: int, pool: int) -> None:
+
+def _check_receiver_felts(words: list[int] | tuple[int, ...]) -> list[int]:
+    """The pool's own receiver check: two canonical u128 halves, not both zero."""
+    if not isinstance(words, (list, tuple)) or len(words) != 2:
+        raise ValueError("receiver must be 2 felts")
+    lo, hi = (check_u128(w, "receiver half") for w in words)
+    if lo == 0 and hi == 0:
+        raise ValueError("receiver must be nonzero")
+    return [lo, hi]
+
+
+def _check_pk_kem_felts(words: list[int] | tuple[int, ...]) -> list[int]:
+    """The pool's own pk_kem check: 112 felts, word bounds, not all zero (pool V4 spec §7.1)."""
+    raw = felts_to_bytes(list(words), kem.REGISTRY_PK_BYTES)  # length and word bounds
+    if raw == bytes(len(raw)):
+        raise ValueError("pk_kem must not be all zero")
+    return list(words)
+
+
+class SimulatedPool:
+    """In-memory Pool V4 for end-to-end, recovery and differential tests.
+
+    It runs the contract's own checks only (pool V4 spec §7), never wallet-side validation, so
+    tests can feed it spam-shaped records and entries. Wallet checks stay in the wallet functions.
+    """
+
+    def __init__(self, chain: int, pool: int, checkpoint_interval: int = CHECKPOINT_INTERVAL) -> None:
         self.chain = check_address_felt(chain, "chain")
         self.pool = check_address_felt(pool, "pool")
+        if not isinstance(checkpoint_interval, int) or checkpoint_interval < 1:
+            raise ValueError("checkpoint_interval must be a positive integer")
+        self.checkpoint_interval = checkpoint_interval
+        self.block_number = 1
         self._tree = BlakeMerkleTree()
-        self._registry: dict[int, kem.RegistryEntry] = {}
+        self._registry_felts: dict[int, tuple[tuple[int, ...], tuple[int, ...]]] = {}
         self._registry_commitments: dict[int, int] = {}
+        self._registration_contact_counts: dict[int, int] = {}
         self._contacts: list[ContactPublishedEvent] = []
         self._notes: list[NotePublishedEvent] = []
         self._nullifiers: set[bytes] = set()
@@ -157,6 +194,18 @@ class SimulatedPool:
         self._nullifier_acc: int = 0
         self._open_funded_acc: int = 0
         self._asset_acc: int = 0
+        self._checkpoints: dict[tuple[int, int], tuple[int, int]] = {}
+
+    def set_block(self, block_number: int) -> None:
+        self.block_number = check_u64(block_number, "block_number")
+
+    def _checkpoint(self, stream: int, position: int, value: int) -> None:
+        """Write a checkpoint after the event at `position` when `position + 1` is a multiple."""
+        if (position + 1) % self.checkpoint_interval == 0:
+            k = (position + 1) // self.checkpoint_interval
+            if (stream, k) in self._checkpoints:
+                raise AssertionError("a checkpoint is written exactly once")
+            self._checkpoints[(stream, k)] = (value, self.block_number)
 
     def register(
         self,
@@ -164,27 +213,49 @@ class SimulatedPool:
         receiver_felts: list[int] | tuple[int, ...],
         pk_kem_felts: list[int] | tuple[int, ...],
     ) -> int:
-        """Write-once registration keyed by `caller`. A `receiver` may appear under several addresses."""
+        """Write-once registration keyed by `caller`, with the contract's checks only.
+
+        A `receiver` may appear under several addresses (ADR-0030). The pool records the contact
+        count at registration for the late start of the contact stream (formats spec §7.1).
+        """
         addr = check_address_felt(caller, "caller")
-        if addr in self._registry:
+        if addr == 0:
+            raise ValueError("caller must be nonzero")
+        if addr in self._registry_commitments:
             raise ValueError("registry entry already exists (write-once)")
-        entry = kem.RegistryEntry.from_felts(receiver_felts, pk_kem_felts)
-        commit = entry.commitment(addr)
-        self._registry[addr] = entry
+        recv = _check_receiver_felts(receiver_felts)
+        pk = _check_pk_kem_felts(pk_kem_felts)
+        commit = poseidon.registry_entry_commitment(addr, kem.REGISTRY_ENTRY_BYTES, recv + pk)
+        self._registry_felts[addr] = (tuple(recv), tuple(pk))
         self._registry_commitments[addr] = commit
+        self._registration_contact_counts[addr] = len(self._contacts)
         return commit
 
     def lookup_registry(self, address: int) -> kem.RegistryEntry | None:
-        return self._registry.get(address)
+        """An untrusted lookup by address. Raises if the stored entry isn't a valid one."""
+        felts = self._registry_felts.get(address)
+        if felts is None:
+            return None
+        return kem.RegistryEntry.from_felts(list(felts[0]), list(felts[1]))
+
+    def _parsed_registry(self) -> dict[int, kem.RegistryEntry]:
+        out: dict[int, kem.RegistryEntry] = {}
+        for addr, (recv, pk) in self._registry_felts.items():
+            try:
+                out[addr] = kem.RegistryEntry.from_felts(list(recv), list(pk))
+            except ValueError:
+                continue  # malformed entries exist on chain; wallets refuse them
+        return out
 
     def publish_contact(self, words: list[int] | tuple[int, ...]) -> int:
-        """Validate and append a contact record, advancing `contact_accumulator`."""
-        kem.ContactRecord.from_felts(words)
+        """Append a contact record with the contract's checks only (length and word bounds)."""
+        felts_to_bytes(list(words), kem.CONTACT_RECORD_BYTES)
         idx = len(self._contacts)
         word_tuple = tuple(words)
         self._contacts.append(ContactPublishedEvent(contact_index=idx, words=word_tuple))
         digest = poseidon.contact_record_digest(kem.CONTACT_RECORD_BYTES, word_tuple)
         self._contact_acc = poseidon.acc_contact_step(self._contact_acc, idx, digest)
+        self._checkpoint(poseidon.ACC_CONTACT_TAG, idx, self._contact_acc)
         return idx
 
     def _append_note(self, commitment: bytes, words: list[int] | tuple[int, ...]) -> int:
@@ -197,7 +268,17 @@ class SimulatedPool:
             NotePublishedEvent(index=idx, commitment=cm, digest=digest, words=tuple(words))
         )
         self._note_acc = poseidon.acc_note_step(self._note_acc, idx, cm, digest)
+        self._checkpoint(poseidon.ACC_NOTE_TAG, idx, self._note_acc)
         return idx
+
+    def _spend_nullifier(self, nf: bytes) -> None:
+        if nf in self._nullifiers:
+            raise ValueError("nullifier already spent")
+        position = len(self._nullifier_events)
+        self._nullifiers.add(nf)
+        self._nullifier_events.append(nf)
+        self._nullifier_acc = poseidon.acc_nullifier_step(self._nullifier_acc, nf)
+        self._checkpoint(poseidon.ACC_NF_TAG, position, self._nullifier_acc)
 
     def register_asset(
         self, standard: int, contract: int, token_id: tuple[int, int] = (0, 0)
@@ -208,12 +289,14 @@ class SimulatedPool:
         hi = check_u128(token_id[1], "token_id.high")
         aid = poseidon.asset_id(standard, c, (lo, hi))
         if aid not in self._assets:
+            position = len(self._asset_events)
             ev = AssetRegisteredEvent(asset=aid, standard=standard, contract=c, token_id=(lo, hi))
             self._assets[aid] = ev
             self._asset_events.append(ev)
             self._asset_acc = poseidon.acc_asset_step(
                 self._asset_acc, ev.asset, ev.standard, ev.contract, ev.token_id
             )
+            self._checkpoint(poseidon.ACC_ASSET_TAG, position, self._asset_acc)
         return aid
 
     def deposit_erc20(
@@ -266,12 +349,8 @@ class SimulatedPool:
             raise ValueError("duplicate nullifier in spend")
         if nf0 in self._nullifiers or nf1 in self._nullifiers:
             raise ValueError("nullifier already spent")
-        self._nullifiers.add(nf0)
-        self._nullifiers.add(nf1)
-        self._nullifier_events.append(nf0)
-        self._nullifier_events.append(nf1)
-        self._nullifier_acc = poseidon.acc_nullifier_step(self._nullifier_acc, nf0)
-        self._nullifier_acc = poseidon.acc_nullifier_step(self._nullifier_acc, nf1)
+        self._spend_nullifier(nf0)
+        self._spend_nullifier(nf1)
         idx0 = self._append_note(outputs[0][0], outputs[0][1])
         idx1 = self._append_note(outputs[1][0], outputs[1][1])
         return idx0, idx1
@@ -292,15 +371,22 @@ class SimulatedPool:
                 raise ValueError("open-note funded amount must be nonzero")
             cm = blake.note(self.chain, self.pool, t, amt, inner)
             leaf_idx = self._append_note(cm, words)
+            open_indices.append(leaf_idx)
+        # The pool appends every note first, then emits one OpenNoteFunded per funded note
+        # (pool V4 spec §5.3). Each stream folds in its own order, so the result is the same.
+        for (note_id, token, actual_amount, _inner, _words), leaf_idx in zip(
+            open_destinations, open_indices
+        ):
             ev = notes.OpenNoteFundedEvent(
-                note_id=note_id, index=leaf_idx, token=t, amount=amt
+                note_id=note_id, index=leaf_idx, token=token, amount=actual_amount
             )
+            position = len(self._open_funded_events)
             self._open_funded[leaf_idx] = ev
             self._open_funded_events.append(ev)
             self._open_funded_acc = poseidon.acc_open_funded_step(
                 self._open_funded_acc, ev.note_id, ev.index, ev.token, ev.amount
             )
-            open_indices.append(leaf_idx)
+            self._checkpoint(poseidon.ACC_OPEN_TAG, position, self._open_funded_acc)
         return idx0, idx1, open_indices
 
     def authenticated_state(self, block_number: int = 1) -> kem.AuthenticatedCommitmentSource:
@@ -318,6 +404,12 @@ class SimulatedPool:
             nullifier_accumulator=self._nullifier_acc,
             open_funded_accumulator=self._open_funded_acc,
             asset_accumulator=self._asset_acc,
+            nullifier_count=len(self._nullifier_events),
+            open_funded_count=len(self._open_funded_events),
+            asset_count=len(self._asset_events),
+            registration_contact_counts=dict(self._registration_contact_counts),
+            checkpoints=dict(self._checkpoints),
+            checkpoint_interval=self.checkpoint_interval,
         )
 
     def snapshot(self, block_number: int = 1) -> PoolSnapshot:
@@ -327,7 +419,7 @@ class SimulatedPool:
             leaf_count=self._tree.leaf_count,
             merkle_root=self._tree.root(),
             contact_count=len(self._contacts),
-            registry=dict(self._registry),
+            registry=self._parsed_registry(),
             contacts=tuple(self._contacts),
             notes=tuple(self._notes),
             nullifier_events=tuple(self._nullifier_events),
@@ -336,6 +428,62 @@ class SimulatedPool:
             auth=self.authenticated_state(block_number=block_number),
             registry_complete=True,
         )
+
+
+def contact_stream_start(
+    auth: kem.AuthenticatedCommitmentSource, addr0: int, index0_commitment: int
+) -> tuple[int, int, int]:
+    """Where a new device starts the contact stream (formats spec §7.1, "late start").
+
+    `addr0` is account index 0's address, derived from the root. `index0_commitment` is the
+    commitment of index 0's own derived entry. Returns `(start_index, start_value, start_block)`.
+    Any mismatch, or an unregistered index 0, means a fold from record 0.
+
+    The interval comes from `auth` only so tests can shrink it. A real wallet pins 1,024, the pool
+    constant, and never takes it from a provider.
+    """
+    addr = check_address_felt(addr0, "addr0")
+    proven = auth.registry_commitment_for(addr)
+    if proven is None or proven != index0_commitment:
+        return (0, 0, 0)
+    c0 = auth.registration_contact_counts.get(addr)
+    if c0 is None:
+        return (0, 0, 0)
+    k = c0 // auth.checkpoint_interval
+    if k == 0:
+        return (0, 0, 0)  # checkpoint 0 is implicit: value 0 at block 0
+    value, block = auth.checkpoints.get((poseidon.ACC_CONTACT_TAG, k), (0, 0))
+    if value == 0:
+        return (0, 0, 0)  # a missing checkpoint is a malformed state: fold from the start
+    return (k * auth.checkpoint_interval, value, block)
+
+
+def verify_contact_suffix(
+    contacts: tuple[ContactPublishedEvent, ...] | list[ContactPublishedEvent],
+    start_index: int,
+    start_value: int,
+    auth: kem.AuthenticatedCommitmentSource,
+) -> bool:
+    """Fold the records from `start_index` on, starting at `start_value` (formats spec §7.1).
+
+    The records kept must run contiguously from `start_index` to `contact_count - 1`, and the
+    fold must equal the proven `contact_accumulator`. Repeats are recognised by content.
+    """
+    by_index: dict[int, tuple[int, ...]] = {}
+    for ev in contacts:
+        if ev.contact_index < start_index:
+            continue
+        prev = by_index.get(ev.contact_index)
+        if prev is not None and prev != ev.words:
+            return False  # two conflicting records for one index
+        by_index[ev.contact_index] = ev.words
+    if sorted(by_index) != list(range(start_index, auth.contact_count)):
+        return False
+    acc = start_value
+    for idx in range(start_index, auth.contact_count):
+        digest = poseidon.contact_record_digest(kem.CONTACT_RECORD_BYTES, by_index[idx])
+        acc = poseidon.acc_contact_step(acc, idx, digest)
+    return acc == auth.contact_accumulator
 
 
 @dataclass

@@ -8,3 +8,5 @@ mod test_open_note_adversarial;
 mod test_open_note_e2e;
 mod test_hidden_asset_e2e;
 mod test_e2e;
+mod delivery_vectors;
+mod test_delivery;

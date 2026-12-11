@@ -276,7 +276,7 @@ fn open_note_real_relation_end_to_end() {
             (
                 pool.contract_address,
                 Event::OpenNoteFunded(
-                    OpenNoteFunded { note_id: 77, index: 4, token: b.contract_address, amount: 290 },
+                    OpenNoteFunded { position: 0, note_id: 77, index: 4, token: b.contract_address, amount: 290 },
                 ),
             ),
         ],

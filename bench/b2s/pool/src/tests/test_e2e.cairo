@@ -371,8 +371,8 @@ fn e2e_shape_transfer() {
     assert!(e.tree.get_root() == digest_to_span(naive_root(array![cm0, cm1, ps.out_cm0, ps.out_cm1].span())));
     spy.assert_emitted(
         @array![
-            (e.pool.contract_address, Event::NullifierSpent(NullifierSpent { nullifier: to_u256(ps.nf0) })),
-            (e.pool.contract_address, Event::NullifierSpent(NullifierSpent { nullifier: to_u256(ps.nf1) })),
+            (e.pool.contract_address, Event::NullifierSpent(NullifierSpent { position: 0, nullifier: to_u256(ps.nf0) })),
+            (e.pool.contract_address, Event::NullifierSpent(NullifierSpent { position: 1, nullifier: to_u256(ps.nf1) })),
             (
                 e.pool.contract_address,
                 Event::NotePublished(
@@ -413,8 +413,8 @@ fn e2e_shape_single() {
     assert!(e.tree.get_root() == digest_to_span(naive_root(array![cm0, ps.out_cm0, ps.out_cm1].span())));
     spy.assert_emitted(
         @array![
-            (e.pool.contract_address, Event::NullifierSpent(NullifierSpent { nullifier: to_u256(ps.nf0) })),
-            (e.pool.contract_address, Event::NullifierSpent(NullifierSpent { nullifier: to_u256(ps.nf1) })),
+            (e.pool.contract_address, Event::NullifierSpent(NullifierSpent { position: 0, nullifier: to_u256(ps.nf0) })),
+            (e.pool.contract_address, Event::NullifierSpent(NullifierSpent { position: 1, nullifier: to_u256(ps.nf1) })),
         ],
     );
 }
@@ -585,7 +585,7 @@ fn e2e_shape_invoke() {
             (
                 e.pool.contract_address,
                 Event::OpenNoteFunded(
-                    OpenNoteFunded { note_id: 77, index: 4, token: e.b.contract_address, amount: 290 },
+                    OpenNoteFunded { position: 0, note_id: 77, index: 4, token: e.b.contract_address, amount: 290 },
                 ),
             ),
         ],
@@ -667,7 +667,7 @@ fn e2e_shape_shadow() {
             (
                 e.pool.contract_address,
                 Event::OpenNoteFunded(
-                    OpenNoteFunded { note_id: 88, index: 3, token: e.b.contract_address, amount: 200 },
+                    OpenNoteFunded { position: 0, note_id: 88, index: 3, token: e.b.contract_address, amount: 200 },
                 ),
             ),
         ],
@@ -930,6 +930,24 @@ fn bench_pool(label: ByteArray, store_nodes: bool) {
     let g = get_available_gas();
     pool.apply_spend_with_invoke(sp_i, intent, array![].span());
     println!("GAS {} invoke {}", label, g - get_available_gas());
+
+    // 6) Registration of a 114-felt entry (B1).
+    let mut pk = array![];
+    for i in 0..112_u32 {
+        pk.append((i + 1).into());
+    }
+    let g = get_available_gas();
+    pool.register(array![1, 2].span(), pk.span());
+    println!("GAS {} register {}", label, g - get_available_gas());
+
+    // 7) A 184-felt contact record (B1).
+    let mut rec = array![];
+    for i in 0..184_u32 {
+        rec.append((i + 1).into());
+    }
+    let g = get_available_gas();
+    pool.publish_contact(rec.span());
+    println!("GAS {} publish_contact {}", label, g - get_available_gas());
 }
 
 #[test]

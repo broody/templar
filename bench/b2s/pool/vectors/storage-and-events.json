@@ -1,0 +1,106 @@
+{
+  "description": "Pool V4 storage addresses and event selectors that wallets depend on (docs/pool-v4-spec.md \u00a73.3 and \u00a73.4). The snforge test storage_slots_hold_what_the_views_return reads each slot at its derived address, compares it with the view, and prints these values.",
+  "derivation": {
+    "plain_variable": "sn_keccak(name)",
+    "map_entry": "pedersen(sn_keccak(name), key), one Pedersen step per key felt in order; a u256 key gives its low half, then its high half; the result is reduced into the storage address range",
+    "u256_value": "two consecutive slots, low half first (tree_root)"
+  },
+  "plain_variables": {
+    "contact_count": "0x2cb2ffc0a030c0457f64b0512f495cbb5fbcf99ab5f2e32d285b6bb4c215806",
+    "tree_count": "0x304e84bba98f215f06acc3fcbac3b53a5c0a0291c34d205a03c4bca02f40d96",
+    "tree_root": "0x446cea98bdaf297fa7767116429873f94471594e660f9d6f294ed60d44092",
+    "nullifier_count": "0x14506787d679db0ca2c414615cb4293b500eda26783a213e9d313bf13b940cd",
+    "open_funded_count": "0x3d1f3d37e106ae2f966af02cd262da0dda97976439b37a172f3ebc18250400",
+    "asset_count": "0x2c105f3d459257a875eaef111254b81917b3aa38acde2e618c558a030c42942",
+    "contact_accumulator": "0x21f55bb52bb6aa423b3770b8af7e9fead3ba88e0fa77de65ca1ba4f5b29f706",
+    "note_accumulator": "0xb82f284143fb76b021360841397ab93b527ed8b50c04a3d5e68bafc312fc5d",
+    "nullifier_accumulator": "0x37dfd7d98378be8921bcff4b4b246af465587824fc59e1391a0dd3a2cad200",
+    "open_funded_accumulator": "0x1c6ad5cecbbb93062f04cc6b719ce73dde1a3d851b7f55483134e659b0b2f91",
+    "asset_accumulator": "0x1609c5df91a270a13ce864649fe58152b92b402f5182db685130fe2d4e38291"
+  },
+  "map_bases": {
+    "registry_commitments": "0x2b3a6afb306d29409d49bc7f9c0b6680c714a3b7cfb348d5f96bcd245bf17a0",
+    "registration_contact_counts": "0x941a7ea28280932cfd3ccc4062e9b8bc0840b42db5a81d1042d3503d88d3ce",
+    "checkpoint_values": "0x25b2af27e3e32b9f3844dacdce6586da5ffc7d99998a86cfc6f11d50ec91de4",
+    "checkpoint_blocks": "0x35917b383b3c9e699c9e3ace63743d8ba292a57fb6af3b8fc7ff4caea51e6ea"
+  },
+  "map_samples": {
+    "registry_commitments[0x111111111111111111111111111111111111111111111111111111111111111]": "0xa3808803217a5fd0fb95057c65373589ae301a391607c700538c8b5fba5b56",
+    "checkpoint_values[('TMPL_ACC_CNT_V1', 1)]": "0xcca83762428fa9356c9e1663ed64317f6be3c8d13b6ad8dbb148cc683d2804"
+  },
+  "event_selectors": {
+    "RecipientRegistered": "0x28db5a015d3de0e8673f39c4c5baee2099c6a13c81865f791218e895a956006",
+    "ContactPublished": "0x16a44741e49efc273bc85ba81b15dcfff6e7a0f826a41f13c2ad61408bbba5a",
+    "NotePublished": "0x10a7e8aac45030c9785c0c740540eb083470c45ac5bcb7f9b1c09d5c2648aa6",
+    "NullifierSpent": "0x3afda429dcbeebfb5b6bb4c2248f61da069fcf5406f9a1f6bfc7c2e58d97ce4",
+    "OpenNoteFunded": "0x293d1916a5ade134854a82d10d0359cace3d9632ec4c43c251f3b52ea62c7c4",
+    "AssetRegistered": "0x2526c3dc157a29f7a48cdbf7ce618ba85813c632e8b719d26cc7fd67671421a"
+  },
+  "event_layouts": {
+    "NotePublished": {
+      "keys": [
+        "selector"
+      ],
+      "data": [
+        "index: u64",
+        "commitment: u256 (low, high)",
+        "digest: felt252",
+        "ciphertext: Span<felt252> (length, 10 words)"
+      ]
+    },
+    "NullifierSpent": {
+      "keys": [
+        "selector"
+      ],
+      "data": [
+        "position: u64",
+        "nullifier: u256 (low, high)"
+      ]
+    },
+    "OpenNoteFunded": {
+      "keys": [
+        "selector"
+      ],
+      "data": [
+        "position: u64",
+        "note_id: felt252",
+        "index: u64",
+        "token: ContractAddress",
+        "amount: u128"
+      ]
+    },
+    "AssetRegistered": {
+      "keys": [
+        "selector"
+      ],
+      "data": [
+        "position: u64",
+        "asset: felt252",
+        "standard: u16",
+        "contract: ContractAddress",
+        "id: u256 (low, high)"
+      ]
+    },
+    "RecipientRegistered": {
+      "keys": [
+        "selector",
+        "address: ContractAddress"
+      ],
+      "data": [
+        "contact_count: u64",
+        "commitment: felt252",
+        "receiver: u256 (low, high)",
+        "pk_kem: Span<felt252> (length, 112 words)"
+      ]
+    },
+    "ContactPublished": {
+      "keys": [
+        "selector"
+      ],
+      "data": [
+        "contact_index: u64",
+        "record: Span<felt252> (length, 184 words)"
+      ]
+    }
+  }
+}

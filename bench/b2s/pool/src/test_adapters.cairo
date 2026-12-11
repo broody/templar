@@ -29,8 +29,15 @@ fn pay_out(proceeds: Span<Proceeds>) -> Span<OpenNoteDeposit> {
     let caller = starknet::get_caller_address();
     let mut deposits = array![];
     for p in proceeds {
+        // Approve the total for this token, so two proceeds in one token can both be pulled.
+        let mut total: u256 = 0;
+        for q in proceeds {
+            if *q.token == *p.token {
+                total += (*q.amount).into();
+            }
+        }
         let token = crate::spend::IERC20Dispatcher { contract_address: *p.token };
-        crate::spend::IERC20DispatcherTrait::approve(token, caller, (*p.amount).into());
+        crate::spend::IERC20DispatcherTrait::approve(token, caller, total);
         deposits.append(OpenNoteDeposit { note_id: *p.note_id, token: *p.token, amount: *p.amount });
     }
     deposits.span()
@@ -142,6 +149,22 @@ pub mod EvilAdapter {
             }
             if mode == 6 {
                 return array![].span();
+            }
+            // B1: re-enter the registry or the contact entry point from inside the callback.
+            if mode == 8 {
+                let mut pk = array![];
+                for _ in 0..112_u32 {
+                    pk.append(3);
+                }
+                IPoolV4Dispatcher { contract_address: pool }
+                    .register(array![1, 2].span(), pk.span());
+            }
+            if mode == 9 {
+                let mut record = array![];
+                for _ in 0..184_u32 {
+                    record.append(4);
+                }
+                IPoolV4Dispatcher { contract_address: pool }.publish_contact(record.span());
             }
             if mode == 7 {
                 erc.approve(get_caller_address(), amount.into());
@@ -434,5 +457,32 @@ pub mod LibraryCallAccount {
         data.serialize(ref cd);
         library_call_syscall(self.target.read(), selector!("__execute__"), cd.span())
             .unwrap_syscall();
+    }
+}
+
+/// Emits one event with `n` data felts, to check the event data limit in tests.
+#[starknet::contract]
+pub mod EventSizeProbe {
+    #[storage]
+    struct Storage {}
+
+    #[event]
+    #[derive(Drop, starknet::Event)]
+    enum Event {
+        Probe: Probe,
+    }
+
+    #[derive(Drop, starknet::Event)]
+    struct Probe {
+        data: Span<felt252>,
+    }
+
+    #[external(v0)]
+    fn emit_data(ref self: ContractState, n: u32) {
+        let mut data = array![];
+        for i in 0..n {
+            data.append(i.into());
+        }
+        self.emit(Probe { data: data.span() });
     }
 }

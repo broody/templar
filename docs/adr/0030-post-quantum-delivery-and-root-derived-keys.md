@@ -14,7 +14,7 @@
   - [ADR-0007](0007-public-event-minimization.md), with two new public events.
 - Specifications: [the wallet formats spec](../wallet-formats-spec.md) and
   [the pool V4 spec](../pool-v4-spec.md) (draft).
-- Evidence: [`bench/wallet-formats`](../../bench/wallet-formats/README.md). Its 43 checks include
+- Evidence: [`bench/wallet-formats`](../../bench/wallet-formats/README.md). Its 45 checks include
   the official X-Wing vectors and all 100 HQC-1 known-answer tests. Its
   [review record](../../bench/wallet-formats/review.md) covers three Math Review rounds.
 - Review: a Math Reviewer and a protocol review of revision 1 and the pool V4 spec, then a delta

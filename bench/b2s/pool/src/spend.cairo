@@ -46,21 +46,23 @@ pub struct Spend {
     pub binding: felt252,
 }
 
-/// Canonical 304-byte delivery digest over nine 31-byte words and one 25-byte word.
-/// Public-side Poseidon hash, unchanged from Pool V3.
+/// Felts in a note ciphertext (`PAYLOAD_LENGTH`).
+pub const PAYLOAD_LENGTH: u32 = 10;
+/// Bytes in a note ciphertext: ten full 31-byte words (`docs/wallet-formats-spec.md` §6.1).
+pub const NOTE_BYTES: felt252 = 310;
+/// Every word of a byte payload is below 2^248 (31 bytes).
+pub const WORD_BOUND: u256 = 0x100000000000000000000000000000000000000000000000000000000000000;
+
+/// Delivery digest of a 310-byte note ciphertext: `Poseidon('CTRL_DELIVERY_V1', 310, w0, ..., w9)`.
+/// The byte length keeps it apart from the M31 pool's 304-byte sealed boxes, which also take ten
+/// felts.
 pub fn delivery_digest(ciphertext: Span<felt252>) -> felt252 {
-    assert(ciphertext.len() == 10, 'PAYLOAD_LENGTH');
-    let mut data = array!['CTRL_DELIVERY_V1', 304];
-    for i in 0..10_usize {
-        let word = *ciphertext.at(i);
-        let integer: u256 = word.into();
-        let limit: u256 = if i == 9 {
-            0x100000000000000000000000000000000000000000000000000
-        } else {
-            0x100000000000000000000000000000000000000000000000000000000000000
-        };
-        assert(integer < limit, 'PAYLOAD_WORD');
-        data.append(word);
+    assert(ciphertext.len() == PAYLOAD_LENGTH, 'PAYLOAD_LENGTH');
+    let mut data = array!['CTRL_DELIVERY_V1', NOTE_BYTES];
+    for word in ciphertext {
+        let integer: u256 = (*word).into();
+        assert(integer < WORD_BOUND, 'PAYLOAD_WORD');
+        data.append(*word);
     }
     poseidon_hash_span(data.span())
 }

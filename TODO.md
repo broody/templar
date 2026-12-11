@@ -13,7 +13,7 @@ priorities" are the earlier M31 track, kept as a record. The M31 pool stays depl
 Phase 1 is done, in [`bench/b2s`](bench/b2s/README.md).
 - The R0 relation runs directly in the `R0Statement` account. Pool V4 and the routing adapter
   are built.
-- 47 standalone checks and 181 pool tests pass.
+- 47 standalone checks pass, and 204 pool tests pass after B1.
 - A Math Reviewer found no Critical, High or Medium issues.
 - The proof is at 2¹⁸ and 2.12 GiB on the Outis prover, on a desktop.
 
@@ -99,10 +99,16 @@ Templar post-quantum secure (PQS).
 
 ### B. Contracts (`bench/b2s`)
 
-- [ ] **B1. Pool V4: the A3 changes.** The note length, the registry, the contact-record entry
+- [x] **B1. Pool V4: the A3 changes.** The note length, the registry, the contact-record entry
   point, the accumulators, counts and checkpoints, and the event changes (pool V4 spec §11). The
   Python reference also has to model checkpoints and the late start of the contact stream, for
   the differential test (§12).
+  **Built and reviewed 2026-12-11 in `bench/b2s`.** 204 pool tests pass, including a differential
+  test against the Python reference, which now models checkpoints and the late start (45 checks).
+  Storage addresses and event layouts are in `bench/b2s/pool/vectors/storage-and-events.json`. A
+  transfer costs about 565,000 more L2 gas than before B1. The independent review found no defect
+  in the contract code and gave CONDITIONAL GO for test gaps, which are closed
+  (`bench/b2s/README.md`, "Review").
 - [ ] **B2. Port policy notes (P1).** A P1 statement in Cairo, `apply_policy_spend` in pool V4, the
   escrow, the tests and a Math Reviewer pass. P1 also has to add these to the wallet formats
   (formats spec §10.9, question 3):

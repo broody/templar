@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 from . import aead, hqc, keys, poseidon, xwing
@@ -121,6 +121,14 @@ class AuthenticatedCommitmentSource:
     nullifier_accumulator: int = 0
     open_funded_accumulator: int = 0
     asset_accumulator: int = 0
+    # Pool V4 spec §3.2 and §7.5: per-stream counts, each address's contact count at registration,
+    # and checkpoints keyed by (accumulator tag, k) holding (value, block).
+    nullifier_count: int = 0
+    open_funded_count: int = 0
+    asset_count: int = 0
+    registration_contact_counts: dict[int, int] = field(default_factory=dict)
+    checkpoints: dict[tuple[int, int], tuple[int, int]] = field(default_factory=dict)
+    checkpoint_interval: int = 1024
 
     def __post_init__(self) -> None:
         check_address_felt(self.chain, "chain")

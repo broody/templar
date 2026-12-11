@@ -186,6 +186,18 @@ fn r_reentrant_deposit_blocked() {
 }
 
 #[test]
+#[should_panic(expected: 'REENTRANCY')]
+fn r_reentrant_register_blocked() {
+    run(8, 100, 1);
+}
+
+#[test]
+#[should_panic(expected: 'REENTRANCY')]
+fn r_reentrant_publish_contact_blocked() {
+    run(9, 100, 1);
+}
+
+#[test]
 #[should_panic(expected: 'INSUFFICIENT_ALLOWANCE')]
 fn r_under_approval_rejected() {
     run(3, 100, 1);

@@ -10,7 +10,7 @@ The R0 spend runs directly inside Cairo using Starknet's native Blake2s opcode i
 |---|---|
 | `cairo/relation` | Package `templar_b2s_relation` with the Blake2s suite (`blake.cairo`), R0 V6 relation (`spend.cairo`), and pinned `r0` executable (`lib.cairo`). |
 | `cairo/statement` | Package `templar_b2s_statement` with the virtual-execution statement account `R0Statement`. |
-| `pool` | Package `templar_b2s_pool` with `PoolV4`, `TreeV4`, `open_note`, `assets`, `spend`, `digest`, `zeros`, `RoutingAdapter`, test contracts, and nine snforge test modules. |
+| `pool` | Package `templar_b2s_pool` with `PoolV4`, `TreeV4`, `open_note`, `assets`, `spend`, `digest`, `zeros`, `RoutingAdapter`, test contracts, ten snforge test modules, and the generated B1 vectors (`src/tests/delivery_vectors.cairo`). |
 | `reference.py` | Independent Python reference built on `hashlib.blake2s` (RFC 7693) and `bench/adr8/ref_poseidon.py`. |
 | `check.py` | Standalone runner that builds `r0` up front, verifies generated Cairo files against `reference.py`, generates all 47 test vectors in memory, and runs them through `r0` with `scarb execute --no-build`. |
 
@@ -43,7 +43,7 @@ Public hashes stay felt252 Poseidon, matching Pool V3.
 
 - **Spend binding** uses `Poseidon('TMR0_BIND_B2S', chain, pool, asset, root_lo, root_hi, nf0_lo, nf0_hi, nf1_lo, nf1_hi, cm0_lo, cm0_hi, d0, cm1_lo, cm1_hi, d1, recipient, amount, intent, id_lo, id_hi, valid_until)`.
 - **Asset identifiers** use the token address for ERC20 and `Poseidon('TEMPLAR_ASSET_V1', standard, contract, id.low, id.high)` for ERC721 and ERC1155.
-- **Delivery digests** hash ten canonical ciphertext felts (`304` bytes) with `Poseidon('CTRL_DELIVERY_V1', 304, w0, ..., w9)`.
+- **Delivery digests** hash the ten words of a 310-byte note ciphertext with `Poseidon('CTRL_DELIVERY_V1', 310, w0, ..., w9)`. Every word must be below `2^248` (B1 changed this from the 304-byte sealed box, whose word 9 was below `2^200`).
 - **Execution intents** hash `OPEN_EXEC_V1`, spend context, adapter, zero nonce, expiry, selector, calldata, and ordered destinations (each with a 2-felt Blake2s `inner`).
 - **Shadow identity commitments** compute `partial = Poseidon('TEMPLAR_IDENTITY_V1', id_lo, id_hi)` and `identity_commitment = Poseidon(partial, 0)`.
 
@@ -80,6 +80,13 @@ Public hashes stay felt252 Poseidon, matching Pool V3.
 - **Deposits and payouts.** Supports ERC20 pull deposits (`deposit`) and ERC721/ERC1155 push deposits (`on_erc721_received`, `on_erc1155_received`, rejecting batch deposits). Every ERC20 pull and payout checks exact balance deltas (F17).
 - **Spends and open notes.** `apply_spend` and `apply_spend_with_invoke` enforce expiry (`E` and `Q`), root windows (`W`), nullifier uniqueness, `TMR0_BIND_B2S` binding, `MAX_NOTES = 4`, ERC20-only executions, and shadow-class separation (`COMPUTE` requires an active identity and allowlisted shadow class; `INVOKE` forbids both, rule F18).
 - **Governance.** Keeps one-time `initialize(r0_verifier, shadow_classes)`, timelocked `propose`/`apply`/`cancel` with lapse window `[eta, eta + T]`, two-step ownership, and no fees or caller gating.
+- **Post-quantum delivery (B1, [pool V4 spec](../../docs/pool-v4-spec.md) §7).**
+  - `register(receiver, pk_kem)` stores a write-once Poseidon commitment per address, and the contact count at registration. It doesn't refuse a `receiver` registered under another address.
+  - `publish_contact(record)` appends a 184-felt contact record.
+  - Five running accumulators (contacts, notes, nullifiers, open-note fundings, NFT asset registrations) fold in the same step as their events, with a count per stream.
+  - Every 1,024 events of a stream, the pool writes a checkpoint of its accumulator and the block. The trigger is the event's own position.
+  - `NullifierSpent`, `OpenNoteFunded` and `AssetRegistered` carry their `position` in the stream. `RecipientRegistered` is keyed by address.
+  - Wallets prove storage slots by name. Their addresses and the event layouts are in [`pool/vectors/storage-and-events.json`](pool/vectors/storage-and-events.json).
 - **Routing adapter (`routing_adapter.cairo`).** Pins up to `MAX_ROUTES = 4` R0 statement routes and `MAX_PENDING = 2` proposals, reads owner, timelock, and active R0 status from `PoolV4`, verifies 9-felt proof facts against `Poseidon(statement, 0, 5, statement_class, account_tag, chain, pool, binding)`, re-checks the statement's live class hash, and enforces per-route proof age.
 
 ## Building and running tests
@@ -116,16 +123,24 @@ Build `PoolV4`, `RoutingAdapter`, and the test contracts:
 (cd bench/b2s/pool && scarb build)
 ```
 
-Run the full pool test suite (181 tests across 9 modules):
+The toolchain is pinned in `bench/b2s/.tool-versions` (Scarb 2.18.0, Starknet Foundry 0.63.0). `bench/.tool-versions` pins an older Scarb that can't build this package.
+
+Run the full pool test suite (204 tests across 10 modules):
 
 ```sh
 (cd bench/b2s/pool && snforge test)
 ```
 
-Run the warm-pool L2 gas benchmarks (`deposit`, `nft_deposit`, `transfer`, `withdrawal`, `invoke`, and `path32`):
+Run the warm-pool L2 gas benchmarks (`deposit`, `nft_deposit`, `transfer`, `withdrawal`, `invoke`, `register`, `publish_contact`, and `path32`):
 
 ```sh
 (cd bench/b2s/pool && snforge test gas_b2s)
+```
+
+The B1 tests compare the contract against the Python reference in `bench/wallet-formats`. Their vectors are generated, and this check confirms the checked-in file is current (about 15 seconds):
+
+```sh
+python3 -I bench/wallet-formats/check.py pool_vectors
 ```
 
 ## Measured sizes and gas
@@ -135,17 +150,21 @@ Measured with Scarb 2.18 and Starknet Foundry 0.63.0 on a warm pool (mock verifi
 | Contract | Compiled size (felts) | Limit / budget |
 |---|---:|---:|
 | `R0Statement` | 4,692 | 6,500 budget (4,697 prototype) |
-| `PoolV4` | 36,865 | 81,920 limit (80,052 M31 Pool V3) |
+| `PoolV4` | 41,800 (36,865 before B1) | 81,920 limit (80,052 M31 Pool V3) |
 | `RoutingAdapter` | 12,358 | 81,920 limit |
 
-| Operation (warm pool, mock verifier) | Pool V4 frontier L2 gas | Pool V4 nodes L2 gas |
-|---|---:|---:|
-| ERC20 deposit | 3,770,473 | 7,867,633 |
-| ERC721 NFT deposit | 3,722,986 | 7,815,666 |
-| Transfer (2 in, 2 out) | 3,073,067 | 7,298,777 |
-| ERC20 withdrawal | 4,301,174 | 8,657,894 |
-| Open-note invoke (1 funded open note) | 8,840,050 | 17,167,400 |
-| One 32-level path (hashing only) | 430,524 | 430,524 |
+| Operation (warm pool, mock verifier) | Pool V4 frontier L2 gas | Pool V4 nodes L2 gas | Frontier before B1 |
+|---|---:|---:|---:|
+| ERC20 deposit | 3,859,547 | 7,956,707 | 3,770,473 |
+| ERC721 NFT deposit (new token id) | 4,004,594 | 8,097,274 | 3,722,986 |
+| Transfer (2 in, 2 out) | 3,638,521 | 7,864,231 | 3,073,067 |
+| ERC20 withdrawal | 4,866,728 | 9,223,448 | 4,301,174 |
+| Open-note invoke (1 funded open note) | 9,682,722 | 18,010,072 | 8,840,050 |
+| Registration (114-felt entry) | 1,585,929 | 1,585,929 | — |
+| Contact record (184 felts) | 2,170,357 | 2,170,357 | — |
+| One 32-level path (hashing only) | 430,524 | 430,524 | 430,524 |
+
+B1's accumulators, counts and checkpoints add about 89,000 L2 gas to a deposit and 565,000 to a transfer. Each note's `delivery_digests` write costs about 66,700 L2 gas, 133,000 for a two-output spend (pool V4 spec §13, question 1). These figures are Cairo execution gas from `get_available_gas`, as before B1. They leave out calldata, event data and data availability.
 
 Deposits and withdrawals cost more than in the measurement pool of `bench/direct-statement`. That pool had no exact-balance checks, no `held` bookkeeping and no asset registry.
 
@@ -184,6 +203,13 @@ Each proof verified. A flipped byte, a truncated proof and a changed output were
   - It broke the relation 44 ways, and `check.py` caught 41. The three it missed were untested rules, and they now have negative cases.
   - It tested the frontier rule with randomized `insert_leaf` and `insert_two` runs, up to leaf index 2^32 − 1.
 - **Pool mutations.** The pool's own code was broken 15 ways: the binding's fields, each spend check, the payout check and the adapter's class check. The pool tests caught every one.
+- **B1 review (2026-12-11).** An independent reviewer checked B1 against the [pool V4 spec](../../docs/pool-v4-spec.md) and found no defect in the contract code. Its verdict was CONDITIONAL GO, for gaps in the tests:
+  - Checkpoints were tested only for three streams and only at k = 1. Every stream is now tested at k = 1 and k = 2, with blocks and the live accumulator.
+  - The test digests had equal low and high halves, so swapping a nullifier's halves went unnoticed. The digests are now asymmetric.
+  - No test used real `vectors.json` values, and no contact record had large words. `vectors_json_values_match` now registers the file's entry and publishes its record, with the pool at the file's address.
+  - The revert test now also crosses a checkpoint boundary.
+  - B1 mutations: the pool was broken 8 ways, including the reviewer's 4 that had survived. The tests catch every one. They are: a checkpoint keyed on `tree_count`, a checkpoint under the wrong tag, a checkpoint with the value before the fold, the note or nullifier halves swapped, a fold skipped in `publish`, a fold on a repeat NFT deposit, and a halved record word bound.
+  - Two things can't be checked in snforge. Its event spy records events of a call that later reverts, so event-level consistency on a revert is untested (storage is). It enforces the 300-felt event data limit as a VM error that `should_panic` can't catch, so only the accepted side is a test.
 
 ## Limits
 
@@ -193,4 +219,5 @@ Each proof verified. A flipped byte, a truncated proof and a changed output were
 - **September's OS.** The runs used the virtual OS at `625929ac`. Starknet 0.14.5 will change the OS again.
 - **One desktop, natively.** No phone or browser has run these proofs.
 - **Not yet built.** Policy notes (P1), the SDK, the prover server and the docs are later phases.
+- **snforge's limits.** A test is one transaction, so it can emit at most 1,000 events. The checkpoint tests preset counts and accumulators with `store` to reach the boundaries.
 

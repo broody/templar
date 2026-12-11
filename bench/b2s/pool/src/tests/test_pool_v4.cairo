@@ -1094,7 +1094,7 @@ fn invoke_funds_an_open_note() {
             (
                 e.pool.contract_address,
                 Event::OpenNoteFunded(
-                    OpenNoteFunded { note_id: 77, index: before + 2, token: b, amount: 480 },
+                    OpenNoteFunded { position: 0, note_id: 77, index: before + 2, token: b, amount: 480 },
                 ),
             ),
         ],
@@ -1358,14 +1358,15 @@ fn spend_encoding_guards() {
         .span();
     assert_eq!(reason(e.safe.apply_spend(sp, no)), 'ZERO_COMMITMENT');
 
-    // Out-of-range ciphertext word (>= 2^248 in words 0..9, or >= 2^200 in word 9).
+    // Out-of-range ciphertext word: every word of the 310-byte payload is below 2^248, word 9
+    // included (B1 changed word 9's bound from 2^200).
     let mut sp = transfer(e, 1000);
     sp.outputs = array![
         Output {
             commitment: digest(1),
             ciphertext: array![
                 1, 2, 3, 4, 5, 6, 7, 8, 9,
-                0x100000000000000000000000000000000000000000000000000,
+                0x100000000000000000000000000000000000000000000000000000000000000,
             ]
                 .span(),
         },

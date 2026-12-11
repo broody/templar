@@ -9,6 +9,12 @@
 //! - Spend binding uses `TMR0_BIND_B2S` matching `templar_b2s_relation::spend::spend`.
 //! - Policy notes (`apply_policy_spend`, `P1` verifier kind) are excluded from this phase.
 //!
+//! B1 (`docs/pool-v4-spec.md` §11) adds post-quantum delivery:
+//! - 310-byte note ciphertexts (`spend.cairo`);
+//! - a write-once recipient registry, with no `receiver` uniqueness (§7.1);
+//! - contact records (§7.2);
+//! - five running accumulators with per-stream counts and checkpoints (§7.3 to §7.5).
+//!
 //! Every other Pool V3 rule is kept unchanged: ERC20/ERC721/ERC1155 deposits and payouts, F17
 //! exact-balance checks, `valid_until` expiry with `E` and `Q`, one-time `initialize`, timelocked
 //! `propose`/`apply`/`cancel`, two-step ownership, events, views, and no fees or gating.
@@ -16,6 +22,44 @@ use starknet::ContractAddress;
 
 /// The verifier kind supported by Pool V4 (R0 spends only).
 pub const R0: felt252 = 'R0';
+
+/// A checkpoint of each accumulator every this many events of its stream (pool V4 spec §7.5).
+pub const CHECKPOINT_INTERVAL: u64 = 1024;
+/// Accumulator tags, which also name each stream's checkpoints (formats spec §7.1).
+pub const ACC_CONTACT_TAG: felt252 = 'TMPL_ACC_CNT_V1';
+pub const ACC_NOTE_TAG: felt252 = 'TMPL_ACC_NOTE_V1';
+pub const ACC_NF_TAG: felt252 = 'TMPL_ACC_NF_V1';
+pub const ACC_OPEN_TAG: felt252 = 'TMPL_ACC_OPEN_V1';
+pub const ACC_ASSET_TAG: felt252 = 'TMPL_ACC_ASSET_V1';
+pub const CONTACT_ITEM_TAG: felt252 = 'TMPL_CNT_V1';
+pub const REGISTRY_COMMIT_TAG: felt252 = 'TMPL_REG_V1';
+/// Byte lengths bound into the registry commitment and the contact digest.
+pub const REGISTRY_ENTRY_BYTES: felt252 = 3489;
+pub const CONTACT_RECORD_BYTES: felt252 = 5681;
+/// `pk_kem` is 3,457 bytes: 111 full words and a 16-byte last word.
+pub const REGISTRY_PK_FELTS: u32 = 112;
+/// A contact record is 5,681 bytes: 183 full words and an 8-byte last word.
+pub const CONTACT_RECORD_FELTS: u32 = 184;
+
+/// Each stream's count (pool V4 spec §3.2). `notes` is the tree's leaf count.
+#[derive(Copy, Drop, Serde, PartialEq, Debug)]
+pub struct Counts {
+    pub contacts: u64,
+    pub notes: u64,
+    pub nullifiers: u64,
+    pub open_fundings: u64,
+    pub assets: u64,
+}
+
+/// The five running accumulators (pool V4 spec §7.3).
+#[derive(Copy, Drop, Serde, PartialEq, Debug)]
+pub struct Accumulators {
+    pub contact: felt252,
+    pub note: felt252,
+    pub nullifier: felt252,
+    pub open_funded: felt252,
+    pub asset: felt252,
+}
 
 #[derive(Copy, Drop, Serde, PartialEq, Debug)]
 pub struct Parameters {
@@ -51,6 +95,18 @@ pub trait IPoolV4<TState> {
     fn get_contract_standard(self: @TState, contract: ContractAddress) -> u16;
     fn get_held(self: @TState, asset: felt252) -> u256;
     fn get_parameters(self: @TState) -> Parameters;
+    /// Registers the caller's own address, write-once (pool V4 spec §7.1). The pool doesn't refuse
+    /// a `receiver` that another address registered.
+    fn register(ref self: TState, receiver: Span<felt252>, pk_kem: Span<felt252>);
+    /// Publishes a 184-felt contact record (pool V4 spec §7.2).
+    fn publish_contact(ref self: TState, record: Span<felt252>);
+    /// Views for tests, tools and indexers. Wallets prove the storage slots instead (§11).
+    fn get_registry_commitment(self: @TState, address: ContractAddress) -> felt252;
+    fn get_registration_contact_count(self: @TState, address: ContractAddress) -> u64;
+    fn get_counts(self: @TState) -> Counts;
+    fn get_accumulators(self: @TState) -> Accumulators;
+    /// Returns `(value, block)` of checkpoint `k` of `stream`, or `(0, 0)` if none was written.
+    fn get_checkpoint(self: @TState, stream: felt252, k: u64) -> (felt252, u64);
     /// Sets the R0 verifier and the initial shadow-class allowlist once, before any deposit.
     fn initialize(
         ref self: TState,
@@ -97,13 +153,18 @@ pub mod PoolV4 {
         COMPUTE, ExecutionIntent, INVOKE, MAX_NOTES, OpenNoteDeposit, hash_intent_of,
         identity_commitment, partial_commitment, selector_of,
     };
+    use core::poseidon::poseidon_hash_span;
     use crate::spend::{
         IERC20Dispatcher, IERC20DispatcherTrait, IVerifierDispatcher, IVerifierDispatcherTrait,
-        Spend, compute_binding_and_deliveries, delivery_digest,
+        Spend, WORD_BOUND, compute_binding_and_deliveries, delivery_digest,
     };
     use crate::tree::tree_v4_component;
     use crate::tree::tree_v4_component::TreeV4InternalTrait;
-    use super::{Parameters, R0};
+    use super::{
+        ACC_ASSET_TAG, ACC_CONTACT_TAG, ACC_NF_TAG, ACC_NOTE_TAG, ACC_OPEN_TAG, Accumulators,
+        CHECKPOINT_INTERVAL, CONTACT_ITEM_TAG, CONTACT_RECORD_BYTES, CONTACT_RECORD_FELTS, Counts,
+        Parameters, R0, REGISTRY_COMMIT_TAG, REGISTRY_ENTRY_BYTES, REGISTRY_PK_FELTS,
+    };
 
     component!(path: tree_v4_component, storage: tree, event: TreeEvent);
 
@@ -111,6 +172,10 @@ pub mod PoolV4 {
     const HOOK_DATA_LEN: u32 = DIGEST_FELTS + 10;
     /// Bound on `E` and `Q` so `block + E + Q` never overflows.
     const MAX_BLOCKS: u64 = 0xffffffff;
+    /// Bound on `pk_kem`'s 16-byte last word.
+    const TWO_128: u256 = 0x100000000000000000000000000000000;
+    /// Bound on a contact record's 8-byte last word.
+    const TWO_64: u256 = 0x10000000000000000;
 
     #[storage]
     pub struct Storage {
@@ -132,6 +197,20 @@ pub mod PoolV4 {
         assets: Map<felt252, AssetInfo>,
         contract_standard: Map<ContractAddress, u16>,
         held: Map<felt252, u256>,
+        // B1 (pool V4 spec §3.2). Wallets prove these slots by name, so the names are fixed.
+        registry_commitments: Map<ContractAddress, felt252>,
+        registration_contact_counts: Map<ContractAddress, u64>,
+        contact_count: u64,
+        nullifier_count: u64,
+        open_funded_count: u64,
+        asset_count: u64,
+        contact_accumulator: felt252,
+        note_accumulator: felt252,
+        nullifier_accumulator: felt252,
+        open_funded_accumulator: felt252,
+        asset_accumulator: felt252,
+        checkpoint_values: Map<(felt252, u64), felt252>,
+        checkpoint_blocks: Map<(felt252, u64), u64>,
         #[substorage(v0)]
         pub tree: tree_v4_component::Storage,
     }
@@ -152,6 +231,8 @@ pub mod PoolV4 {
         Cancelled: Cancelled,
         OwnershipTransferStarted: OwnershipTransferStarted,
         OwnershipTransferred: OwnershipTransferred,
+        RecipientRegistered: RecipientRegistered,
+        ContactPublished: ContactPublished,
     }
 
     #[derive(Drop, starknet::Event, PartialEq, Debug)]
@@ -162,8 +243,10 @@ pub mod PoolV4 {
         pub ciphertext: Span<felt252>,
     }
 
+    /// `position` is the event's place in its stream (pool V4 spec §3.4). It is not hashed.
     #[derive(Drop, starknet::Event, PartialEq, Debug)]
     pub struct NullifierSpent {
+        pub position: u64,
         pub nullifier: u256,
     }
 
@@ -183,6 +266,7 @@ pub mod PoolV4 {
     /// Indexers must read this event from the pool's address only.
     #[derive(Drop, starknet::Event, PartialEq, Debug)]
     pub struct AssetRegistered {
+        pub position: u64,
         pub asset: felt252,
         pub standard: u16,
         pub contract: ContractAddress,
@@ -197,10 +281,28 @@ pub mod PoolV4 {
 
     #[derive(Drop, starknet::Event, PartialEq, Debug)]
     pub struct OpenNoteFunded {
+        pub position: u64,
         pub note_id: felt252,
         pub index: u64,
         pub token: ContractAddress,
         pub amount: u128,
+    }
+
+    /// One registry entry (pool V4 spec §3.4). `address` is a key, so a payer can fetch one entry.
+    #[derive(Drop, starknet::Event, PartialEq, Debug)]
+    pub struct RecipientRegistered {
+        #[key]
+        pub address: ContractAddress,
+        pub contact_count: u64,
+        pub commitment: felt252,
+        pub receiver: u256,
+        pub pk_kem: Span<felt252>,
+    }
+
+    #[derive(Drop, starknet::Event, PartialEq, Debug)]
+    pub struct ContactPublished {
+        pub contact_index: u64,
+        pub record: Span<felt252>,
     }
 
     #[derive(Drop, starknet::Event, PartialEq, Debug)]
@@ -381,14 +483,7 @@ pub mod PoolV4 {
             for i in 0..n {
                 let dest = *intent.destinations.at(i);
                 let index = first + created.into() + i.into();
-                self.emit(
-                    OpenNoteFunded {
-                        note_id: dest.note_id,
-                        index,
-                        token: dest.token,
-                        amount: (*deposits.at(i)).amount,
-                    },
-                );
+                self.fund_open_note(dest.note_id, index, dest.token, (*deposits.at(i)).amount);
             }
             self.locked.write(false);
         }
@@ -421,6 +516,110 @@ pub mod PoolV4 {
                 root_window: self.tree.root_window.read(),
                 timelock: self.timelock.read(),
             }
+        }
+
+        fn register(ref self: ContractState, receiver: Span<felt252>, pk_kem: Span<felt252>) {
+            self.start();
+            let caller = get_caller_address();
+            assert(caller.into() != 0, 'ZERO_CALLER');
+            assert(self.registry_commitments.read(caller) == 0, 'ALREADY_REGISTERED');
+            let r = read_u256(receiver);
+            assert(r != 0, 'ZERO_RECEIVER');
+            assert(pk_kem.len() == REGISTRY_PK_FELTS, 'PK_KEM_LENGTH');
+            let mut data = array![
+                REGISTRY_COMMIT_TAG, caller.into(), REGISTRY_ENTRY_BYTES, r.low.into(),
+                r.high.into(),
+            ];
+            let mut nonzero = false;
+            let mut i: u32 = 0;
+            for word in pk_kem {
+                let w: u256 = (*word).into();
+                let bound = if i == REGISTRY_PK_FELTS - 1 {
+                    TWO_128
+                } else {
+                    WORD_BOUND
+                };
+                assert(w < bound, 'PK_KEM_WORD');
+                if *word != 0 {
+                    nonzero = true;
+                }
+                data.append(*word);
+                i += 1;
+            }
+            assert(nonzero, 'ZERO_PK_KEM');
+            let commitment = poseidon_hash_span(data.span());
+            assert(commitment != 0, 'ZERO_REGISTRY_COMMITMENT');
+            let contact_count = self.contact_count.read();
+            self.registry_commitments.write(caller, commitment);
+            self.registration_contact_counts.write(caller, contact_count);
+            self
+                .emit(
+                    RecipientRegistered {
+                        address: caller, contact_count, commitment, receiver: r, pk_kem,
+                    },
+                );
+            self.locked.write(false);
+        }
+
+        fn publish_contact(ref self: ContractState, record: Span<felt252>) {
+            self.start();
+            assert(record.len() == CONTACT_RECORD_FELTS, 'RECORD_LENGTH');
+            let mut data = array![CONTACT_ITEM_TAG, CONTACT_RECORD_BYTES];
+            let mut i: u32 = 0;
+            for word in record {
+                let w: u256 = (*word).into();
+                let bound = if i == CONTACT_RECORD_FELTS - 1 {
+                    TWO_64
+                } else {
+                    WORD_BOUND
+                };
+                assert(w < bound, 'RECORD_WORD');
+                data.append(*word);
+                i += 1;
+            }
+            let contact_index = self.contact_count.read();
+            let digest = poseidon_hash_span(data.span());
+            let acc = poseidon_hash_span(
+                array![ACC_CONTACT_TAG, self.contact_accumulator.read(), contact_index.into(), digest]
+                    .span(),
+            );
+            self.contact_accumulator.write(acc);
+            self.contact_count.write(contact_index + 1);
+            self.checkpoint(ACC_CONTACT_TAG, contact_index, acc);
+            self.emit(ContactPublished { contact_index, record });
+            self.locked.write(false);
+        }
+
+        fn get_registry_commitment(self: @ContractState, address: ContractAddress) -> felt252 {
+            self.registry_commitments.read(address)
+        }
+
+        fn get_registration_contact_count(self: @ContractState, address: ContractAddress) -> u64 {
+            self.registration_contact_counts.read(address)
+        }
+
+        fn get_counts(self: @ContractState) -> Counts {
+            Counts {
+                contacts: self.contact_count.read(),
+                notes: self.tree.tree_count.read(),
+                nullifiers: self.nullifier_count.read(),
+                open_fundings: self.open_funded_count.read(),
+                assets: self.asset_count.read(),
+            }
+        }
+
+        fn get_accumulators(self: @ContractState) -> Accumulators {
+            Accumulators {
+                contact: self.contact_accumulator.read(),
+                note: self.note_accumulator.read(),
+                nullifier: self.nullifier_accumulator.read(),
+                open_funded: self.open_funded_accumulator.read(),
+                asset: self.asset_accumulator.read(),
+            }
+        }
+
+        fn get_checkpoint(self: @ContractState, stream: felt252, k: u64) -> (felt252, u64) {
+            (self.checkpoint_values.read((stream, k)), self.checkpoint_blocks.read((stream, k)))
         }
 
         /// Allowed once while no verifier is set and the tree is empty.
@@ -542,7 +741,7 @@ pub mod PoolV4 {
             self.start();
             let contract = get_caller_address();
             let (inner, ciphertext) = parse_hook_data(data);
-            let asset = self.register(ERC721, contract, token_id);
+            let asset = self.register_asset(ERC721, contract, token_id);
             let this = get_contract_address();
             assert(IERC721Dispatcher { contract_address: contract }.owner_of(token_id) == this, 'NOT_RECEIVED');
             assert(self.held.read(asset) == 0, 'ALREADY_HELD');
@@ -566,7 +765,7 @@ pub mod PoolV4 {
             let amount: u128 = value.try_into().expect('AMOUNT_RANGE');
             assert(amount != 0, 'BAD_DEPOSIT');
             let (inner, ciphertext) = parse_hook_data(data);
-            let asset = self.register(ERC1155, contract, token_id);
+            let asset = self.register_asset(ERC1155, contract, token_id);
             let held = self.held.read(asset) + value;
             let this = get_contract_address();
             assert(
@@ -663,7 +862,10 @@ pub mod PoolV4 {
         }
 
         /// Computes and registers an ERC721 or ERC1155 asset identifier on its first deposit.
-        fn register(ref self: ContractState, standard: u16, contract: ContractAddress, id: u256) -> felt252 {
+        /// Renamed from `register` by B1, so it doesn't clash with the registry entry point.
+        fn register_asset(
+            ref self: ContractState, standard: u16, contract: ContractAddress, id: u256,
+        ) -> felt252 {
             self.record_standard(contract, standard);
             let asset = asset_id(standard, contract, id);
             if self.assets.read(asset).standard != 0 {
@@ -679,7 +881,18 @@ pub mod PoolV4 {
             };
             assert(ISRC5Dispatcher { contract_address: contract }.supports_interface(interface), 'NOT_A_TOKEN');
             self.assets.write(asset, AssetInfo { standard, contract, id });
-            self.emit(AssetRegistered { asset, standard, contract, id });
+            let position = self.asset_count.read();
+            let acc = poseidon_hash_span(
+                array![
+                    ACC_ASSET_TAG, self.asset_accumulator.read(), asset, standard.into(),
+                    contract.into(), id.low.into(), id.high.into(),
+                ]
+                    .span(),
+            );
+            self.asset_accumulator.write(acc);
+            self.asset_count.write(position + 1);
+            self.checkpoint(ACC_ASSET_TAG, position, acc);
+            self.emit(AssetRegistered { position, asset, standard, contract, id });
             asset
         }
 
@@ -713,11 +926,7 @@ pub mod PoolV4 {
             assert(self.tree.root_is_valid(read_u256(*spend.root)), 'UNKNOWN_ROOT');
             let mut nullifiers = *spend.nullifiers;
             while let Some(words) = nullifiers.multi_pop_front::<2>() {
-                let nf = read_u256(words.unbox().span());
-                assert(nf != 0, 'ZERO_NULLIFIER');
-                assert(!self.nullifiers.read(nf), 'NULLIFIER_USED');
-                self.nullifiers.write(nf, true);
-                self.emit(NullifierSpent { nullifier: nf });
+                self.spend_nullifier(read_u256(words.unbox().span()));
             }
             (d0, d1)
         }
@@ -781,19 +990,88 @@ pub mod PoolV4 {
             }
             for k in 0..notes.len() {
                 let (cm, digest, ciphertext) = *notes.at(k);
-                assert(digest != 0, 'ZERO_DELIVERY');
-                let index = first + k.into();
-                self.delivery_digests.write(index, digest);
-                self.emit(NotePublished { index, commitment: to_u256(cm), digest, ciphertext });
+                self.emit_note(first + k.into(), cm, digest, ciphertext);
             }
             first
         }
 
         fn publish(ref self: ContractState, commitment: Digest, digest: felt252, ciphertext: Span<felt252>) {
-            assert(digest != 0, 'ZERO_DELIVERY');
             let index = self.tree.insert_leaf(commitment);
+            self.emit_note(index, commitment, digest, ciphertext);
+        }
+
+        /// Writes a checkpoint right after the event at `position` when `position + 1` is a
+        /// multiple of the interval (pool V4 spec §7.5). It never reads a stored count: the tree
+        /// advances `tree_count` before `append_notes` folds any note.
+        fn checkpoint(ref self: ContractState, stream: felt252, position: u64, value: felt252) {
+            let n = position + 1;
+            if n % CHECKPOINT_INTERVAL == 0 {
+                let k = n / CHECKPOINT_INTERVAL;
+                self.checkpoint_values.write((stream, k), value);
+                self.checkpoint_blocks.write((stream, k), get_block_number());
+            }
+        }
+
+        /// Records one note's delivery digest, folds `note_accumulator`, writes any due checkpoint
+        /// and emits `NotePublished`. Every note goes through here (pool V4 spec §7.4).
+        fn emit_note(
+            ref self: ContractState,
+            index: u64,
+            commitment: Digest,
+            digest: felt252,
+            ciphertext: Span<felt252>,
+        ) {
+            assert(digest != 0, 'ZERO_DELIVERY');
             self.delivery_digests.write(index, digest);
-            self.emit(NotePublished { index, commitment: to_u256(commitment), digest, ciphertext });
+            let cm = to_u256(commitment);
+            let acc = poseidon_hash_span(
+                array![
+                    ACC_NOTE_TAG, self.note_accumulator.read(), index.into(), cm.low.into(),
+                    cm.high.into(), digest,
+                ]
+                    .span(),
+            );
+            self.note_accumulator.write(acc);
+            self.checkpoint(ACC_NOTE_TAG, index, acc);
+            self.emit(NotePublished { index, commitment: cm, digest, ciphertext });
+        }
+
+        /// Marks one nullifier spent, folds `nullifier_accumulator` and emits `NullifierSpent`.
+        fn spend_nullifier(ref self: ContractState, nf: u256) {
+            assert(nf != 0, 'ZERO_NULLIFIER');
+            assert(!self.nullifiers.read(nf), 'NULLIFIER_USED');
+            self.nullifiers.write(nf, true);
+            let position = self.nullifier_count.read();
+            let acc = poseidon_hash_span(
+                array![ACC_NF_TAG, self.nullifier_accumulator.read(), nf.low.into(), nf.high.into()]
+                    .span(),
+            );
+            self.nullifier_accumulator.write(acc);
+            self.nullifier_count.write(position + 1);
+            self.checkpoint(ACC_NF_TAG, position, acc);
+            self.emit(NullifierSpent { position, nullifier: nf });
+        }
+
+        /// Folds one funded open note into `open_funded_accumulator` and emits `OpenNoteFunded`.
+        fn fund_open_note(
+            ref self: ContractState,
+            note_id: felt252,
+            index: u64,
+            token: ContractAddress,
+            amount: u128,
+        ) {
+            let position = self.open_funded_count.read();
+            let acc = poseidon_hash_span(
+                array![
+                    ACC_OPEN_TAG, self.open_funded_accumulator.read(), note_id, index.into(),
+                    token.into(), amount.into(),
+                ]
+                    .span(),
+            );
+            self.open_funded_accumulator.write(acc);
+            self.open_funded_count.write(position + 1);
+            self.checkpoint(ACC_OPEN_TAG, position, acc);
+            self.emit(OpenNoteFunded { position, note_id, index, token, amount });
         }
     }
 }

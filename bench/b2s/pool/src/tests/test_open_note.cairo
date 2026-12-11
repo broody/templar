@@ -185,7 +185,8 @@ fn invoke_swap_into_one_open_note() {
                 e.pool.contract_address,
                 Event::OpenNoteFunded(
                     OpenNoteFunded {
-                        note_id: 77, index: before + 2, token: e.b.contract_address, amount: 480,
+                        position: 0, note_id: 77, index: before + 2, token: e.b.contract_address,
+                        amount: 480,
                     },
                 ),
             ),
@@ -249,7 +250,8 @@ fn invoke_two_open_notes_with_two_outputs() {
                 e.pool.contract_address,
                 Event::OpenNoteFunded(
                     OpenNoteFunded {
-                        note_id: 1, index: before + 2, token: e.b.contract_address, amount: 120,
+                        position: 0, note_id: 1, index: before + 2, token: e.b.contract_address,
+                        amount: 120,
                     },
                 ),
             ),
@@ -257,7 +259,8 @@ fn invoke_two_open_notes_with_two_outputs() {
                 e.pool.contract_address,
                 Event::OpenNoteFunded(
                     OpenNoteFunded {
-                        note_id: 2, index: before + 3, token: e.c.contract_address, amount: 250,
+                        position: 1, note_id: 2, index: before + 3, token: e.c.contract_address,
+                        amount: 250,
                     },
                 ),
             ),
