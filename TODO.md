@@ -76,17 +76,16 @@ Templar post-quantum secure (PQS).
 
   The pool owner, which can swap the verifier, must be an all-SLH-DSA account (owner and guardian,
   OutisAccount 0.6.0). So must the deposit list provider (ADR-0028), if it's built.
-- [ ] **A4. An ADR for post-quantum delivery and root-derived keys.** It records the format
-  decisions of 2026-12-11: 10-felt notes, the parallel KEM layout, and the 4-felt payer recovery
-  data in each contact record. It also settles the rest of the spec's §10.9 and one wallet
-  question. The main ones are:
-  - which Ledger phase launch needs;
-  - the tag window and counter limits;
-  - how a second receiving account is deployed and registered without a public link to the main
-    one. The options are a Templar withdrawal into it, or a paymaster or the relayer sponsoring
-    it.
+- [ ] **A4. An ADR for post-quantum delivery and root-derived keys.** Drafted 2026-12-11 as
+  [ADR-0030](docs/adr/0030-post-quantum-delivery-and-root-derived-keys.md) (proposed). It records
+  every format decision, plus three settled that day:
+  - Ledger accounts get Templar keys only through a SLIP-0021 derivation in a Ledger app (D5).
+    There is no separate Templar seed for them, and no root derived from a signature.
+  - The tag window and counter limits stay at 64, 16 and 48.
+  - A second receiving account is funded by a Templar withdrawal, never from the main account.
 
-  Then a math and protocol review of A3 and A4.
+  Next is a Math Reviewer and protocol review of A3 and A4 together. A3 and A4 stay unchecked
+  until it's done.
 
 ### B. Contracts (`bench/b2s`)
 
@@ -125,6 +124,10 @@ Templar post-quantum secure (PQS).
   - Witness building for `R0Statement`, local proving (C1) and the pool V4 interface.
   - Confirm that the proving path sends exactly transaction version 3, which `R0Statement`
     requires.
+  - Templar keys come from the software root (`outis/seed/v1`), never from Outis's Ledger root
+    (`outis/ledger/root/v1`), which comes from a signature.
+  - The second-account flow: compute the address, fund it with a Templar withdrawal, then deploy
+    and register.
 - [ ] **D2. Post-quantum transport.** X-Wing HPKE for OHTTP. Prefer RPC and relayer endpoints that
   offer hybrid TLS (`X25519MLKEM768`).
 - [ ] **D3. Rework the relayer.** It takes proved transactions straight from wallets, with no
@@ -134,6 +137,10 @@ Templar post-quantum secure (PQS).
 - [ ] **D4. Depositors are not restricted.** Any account can deposit, including Stark-only ones.
   Outis makes a hybrid account its default for Templar users: a Stark owner, an SLH-DSA guardian,
   `GuardianWins` and SLH-DSA session keys. That's a wallet default, not a pool rule.
+
+- [ ] **D5. Ledger.** Get a user-confirmed SLIP-0021 derivation (path `m/"templar"/"v1"`) into
+  Ledger's Starknet app, or ship a Templar Ledger app (wallet formats spec §2.11). Until then, a
+  Ledger account can deposit and receive withdrawals, but can't hold Templar keys or register.
 
 ### E. Deploy
 

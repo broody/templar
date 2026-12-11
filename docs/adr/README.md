@@ -10,6 +10,8 @@ baseline until ADR-0024's hiding, review and format gates close.
 [ADR-0029](0029-blake2s-notes-proven-on-the-device.md) proposes replacing that target with Blake2s
 notes that the wallet proves entirely on its own device, with no wrapping server. Its first phase is
 built in [`bench/b2s`](../../bench/b2s/README.md).
+[ADR-0030](0030-post-quantum-delivery-and-root-derived-keys.md) proposes its post-quantum note
+delivery and root-derived keys, specified in the [wallet formats spec](../wallet-formats-spec.md).
 [`PLAN.md`](../../PLAN.md) retains the development roadmap and earlier analysis.
 
 ## Process
@@ -54,3 +56,4 @@ built in [`bench/b2s`](../../bench/b2s/README.md).
 | [0027](0027-one-wallet-model.md) | One wallet model: remove account-bound notes, R0 V6, and key custody (a vault at launch, a Chrome extension later) | Proposed — would supersede 0026 decisions 1, 2, 4, 5 and parts of 6, withdraw 3, amend 7 and 8, and amend 0023's identity handle |
 | [0028](0028-deposit-admission-and-screening.md) | Deposit admission, sanctions screening and gated value entry | Proposed — would supersede 0003 and amend 0023 (allowlisted fair-value adapters); not implemented |
 | [0029](0029-blake2s-notes-proven-on-the-device.md) | Blake2s notes, proven on the device: R0 run directly in a Cairo statement account, pool V4, no wrapping server | Proposed — phase 1 (R0, pool V4) built, measured at 2.12 GiB and math-reviewed in `bench/b2s`; P1, SDK, Sierra 1.10 and a phone or browser run outstanding |
+| [0030](0030-post-quantum-delivery-and-root-derived-keys.md) | Post-quantum note delivery and root-derived keys: registered `0x` addresses, contacts, X-Wing + HQC-1, 10-felt notes | Proposed — formats specified and checked in `bench/wallet-formats`; pool V4 spec drafted; review of both outstanding; would supersede parts of 0021 and amend 0007, 0027 and 0029 |
