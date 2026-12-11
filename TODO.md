@@ -43,8 +43,12 @@ Templar post-quantum secure (PQS).
   - A contact record is 5,681 bytes (184 felts), paid once per payer–recipient pair. It also seals
     the payer's own recovery data, so the payer's new device recovers its contacts without
     registry lookups.
-  - A note is 248 bytes (8 felts), down from 10. Its tag is an HMAC of a per-contact counter.
-    Devices reserve counters, so spends in flight never repeat a tag.
+  - A note is 310 bytes (10 felts), the same felt count as today. Decided 2026-12-11: 10 felts
+    rather than 8, so a policy note's 206-byte backup fits with 48 bytes spare, and ordinary notes
+    keep 140 bytes for later fields such as a memo. The size can't change once the pool is
+    deployed.
+  - A note's tag is an HMAC of a per-contact counter. Devices reserve counters, so spends in
+    flight never repeat a tag.
   - There are no cloaked addresses. To receive without revealing their main address, a user
     registers a second account. How that account gets funded without a public link is still open
     (A4).
@@ -59,21 +63,23 @@ Templar post-quantum secure (PQS).
     Low fixes were not reviewed again.
   - The reference matches the official X-Wing vectors and all 100 HQC-1 known-answer tests. Its
     ML-KEM-768 also matched OpenSSL 3.5 on random keys.
-- [ ] **A3. The pool V4 spec**, replacing `docs/pool-v3-spec.md`. It adds what the wallet formats
+- [ ] **A3. The pool V4 spec.** Drafted 2026-12-11 in [docs/pool-v4-spec.md](docs/pool-v4-spec.md),
+  not reviewed yet. It describes Pool V4 as built in `bench/b2s` and adds what the wallet formats
   spec requires of the pool:
   - `register(receiver, pk_kem)`, write-once and caller-only, with the `registry_commitments` and
     `registered_receivers` maps (§3.4);
   - `publish_contact(record)` with 184 felts, a contiguous `contact_index` and `contact_count`
     (§5);
-  - `PAYLOAD_LENGTH = 8` and the 248-byte delivery digest (§6.1);
+  - the 310-byte delivery digest (§6.1). `PAYLOAD_LENGTH` stays 10, but the digest's byte length
+    changes from 304 to 310, and the last word's bound from `2^200` to `2^248`;
   - the five running accumulators, readable by storage proof (§7.1).
 
   The pool owner, which can swap the verifier, must be an all-SLH-DSA account (owner and guardian,
   OutisAccount 0.6.0). So must the deposit list provider (ADR-0028), if it's built.
-- [ ] **A4. An ADR for post-quantum delivery and root-derived keys.** It settles the owner's open
-  questions in the spec's §10.9 and one wallet question. The main ones are:
-  - whether 78 spare plaintext bytes are enough for P1, or `PAYLOAD_LENGTH` should be 9 or 10;
-  - the parallel KEM layout, or nesting one ciphertext inside the other;
+- [ ] **A4. An ADR for post-quantum delivery and root-derived keys.** It records the format
+  decisions of 2026-12-11: 10-felt notes, the parallel KEM layout, and the 4-felt payer recovery
+  data in each contact record. It also settles the rest of the spec's §10.9 and one wallet
+  question. The main ones are:
   - which Ledger phase launch needs;
   - the tag window and counter limits;
   - how a second receiving account is deployed and registered without a public link to the main
@@ -87,7 +93,12 @@ Templar post-quantum secure (PQS).
 - [ ] **B1. Pool V4: the A3 changes.** The note length, the registry, the contact-record entry
   point and the accumulators.
 - [ ] **B2. Port policy notes (P1).** A P1 statement in Cairo, `apply_policy_spend` in pool V4, the
-  escrow, the tests and a Math Reviewer pass.
+  escrow, the tests and a Math Reviewer pass. P1 also has to add two things to the wallet formats:
+  - The standard refund note needs a nonce and tag derived from the policy nonce. The refund
+    outcome commits to that note's ciphertext, so the wallet must rebuild it byte for byte from
+    the seed.
+  - Outcome notes need tags that don't hold contact counter reservations. An outcome may settle
+    months later, or never.
   **Done when:** P1 settles through pool V4 from deposit to refund in tests, and the review has no
   open High or Medium finding.
 - [ ] **B3. Build with Sierra 1.10 and the accepted OS.** Build with Scarb 2.22 or later. Rerun

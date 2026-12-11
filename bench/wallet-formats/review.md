@@ -6,6 +6,9 @@ are that copy's. Its `spec/` directory is now `bench/wallet-formats/`, and `spec
 is now `docs/wallet-formats-spec.md`. The finding labels (H1, M1, N1 and so on) belong to this
 review only.
 
+After the review, on 2026-12-11, notes grew from 248 bytes (8 felts) to 310 bytes (10 felts), so
+that a policy note's backup fits. The sizes below are the reviewed ones.
+
 ## Who did what
 
 - **Neon (Gemini) wrote the spec** in five runs, then did fix steps 1–3 and most of step 4. The

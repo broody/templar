@@ -151,7 +151,7 @@ Status:
 | [`bench/wallet-formats/`](bench/wallet-formats/README.md) | The wallet formats reference: post-quantum keys, registry, contacts and notes in Python, with checks and test vectors |
 | [`docs/guide/`](docs/guide/README.md) | **Developer guide** (Vocs site): architecture, note types, receiving and recovery, privacy, status, code map |
 | [`docs/zk-guide/`](docs/zk-guide/README.md) | ZK fundamentals course: fields to STARKs, with runnable checks |
-| `docs/*-spec.md` | Specifications: [wallet formats](docs/wallet-formats-spec.md), [push payments](docs/push-payment-spec.md), [open notes](docs/open-note-spec.md), [policy notes](docs/policy-note-spec.md), [hidden assets and NFTs](docs/hidden-asset-spec.md) |
+| `docs/*-spec.md` | Specifications: [pool V4](docs/pool-v4-spec.md), [wallet formats](docs/wallet-formats-spec.md), [push payments](docs/push-payment-spec.md), [open notes](docs/open-note-spec.md), [policy notes](docs/policy-note-spec.md), [hidden assets and NFTs](docs/hidden-asset-spec.md) |
 | [`docs/adr/`](docs/adr/README.md) | Architecture decision records |
 | [`TODO.md`](TODO.md) | Current priorities and open items |
 

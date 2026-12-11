@@ -807,25 +807,25 @@ Every published note payload in Pool V4 uses one symmetric format: `tag || nonce
 
 ### 6.1 Wire Layout, Fixed Size, and Pool `PAYLOAD_LENGTH`
 
-An encrypted note is exactly **248 bytes** (`NOTE_BYTES = 248`).
+An encrypted note is exactly **310 bytes** (`NOTE_BYTES = 310`).
 
 | Field | Byte offset | Length (B) | Description |
 | --- | --- | --- | --- |
 | `tag` | 0 | 16 | 16-byte contact or change tag (or 16 random bytes for a dummy output) |
 | `nonce` | 16 | 24 | 24 fresh random bytes from the OS CSPRNG |
-| `aead_ct` | 40 | 208 | XChaCha20-Poly1305 output (`192`-byte ciphertext \|\| `16`-byte Poly1305 tag) |
+| `aead_ct` | 40 | 270 | XChaCha20-Poly1305 output (`254`-byte ciphertext \|\| `16`-byte Poly1305 tag) |
 
-**Felt encoding and new `PAYLOAD_LENGTH`.** Packing 248 bytes into 31-byte big-endian words gives **8 felts** with zero remainder (`248 = 8 * 31`).
+**Felt encoding and `PAYLOAD_LENGTH`.** Packing 310 bytes into 31-byte big-endian words gives **10 felts** with zero remainder (`310 = 10 * 31`).
 
-- Pool V4 sets `PAYLOAD_LENGTH = 8` (down from `10` felts for 304-byte X25519 sealed boxes).
-- Every word `words[0..7]` must satisfy `0 <= words[i] < 2^248`.
+- Pool V4 keeps `PAYLOAD_LENGTH = 10`, the same felt count as the legacy 304-byte X25519 sealed boxes. Its delivery digest must change from the legacy byte length `304` to `310`, and its last word bound from `2^200` to `2^248`.
+- Every word `words[0..9]` must satisfy `0 <= words[i] < 2^248`.
 - The delivery digest computed by Pool V4 and verified by wallets is:
 
 ```text
-delivery_digest(words) = Poseidon('CTRL_DELIVERY_V1', 248, words[0], words[1], ..., words[7])
+delivery_digest(words) = Poseidon('CTRL_DELIVERY_V1', 310, words[0], words[1], ..., words[9])
 ```
 
-Including the byte length `248` preserves Pool V4's `CTRL_DELIVERY_V1` formula while cleanly separating the 248-byte post-quantum payload from the legacy 304-byte M31 payload. Every two-output spend saves 4 felts (112 bytes) of ciphertext calldata compared to the legacy sealed-box format.
+Including the byte length `310` preserves Pool V4's `CTRL_DELIVERY_V1` formula while separating the 310-byte post-quantum payload from the legacy 304-byte M31 payload, which has the same felt count.
 
 ### 6.2 Tag PRF and Counters
 
@@ -913,7 +913,7 @@ Binding `chain`, `pool`, `counter`, and `tag` into `note_ad` prevents cross-chai
 
 ### 6.4 Plaintext Layout
 
-Every encrypted note holds a fixed **192-byte** plaintext (`NOTE_PLAINTEXT_BYTES = 192`).
+Every encrypted note holds a fixed **254-byte** plaintext (`NOTE_PLAINTEXT_BYTES = 254`).
 
 | Field | Byte offset | Length (B) | Rules |
 | --- | --- | --- | --- |
@@ -923,16 +923,16 @@ Every encrypted note holds a fixed **192-byte** plaintext (`NOTE_PLAINTEXT_BYTES
 | `receiver` | 34 | 32 | Nonzero 32-byte BLAKE2s digest |
 | `rho` | 66 | 32 | Nonzero 32-byte BLAKE2s randomness (fresh CSPRNG per output) |
 | `amount` | 98 | 16 | `u128_be(amount)`. Must be `> 0` for `0x01`; must be `== 0` for `0x02`. |
-| `reserved_padding` | 114 | 78 | Must be `0x00^78` for types `0x01` and `0x02`. |
+| `reserved_padding` | 114 | 140 | Must be `0x00^140` for types `0x01` and `0x02`. |
 
-**Room for future P1 policy notes.** The 78 trailing bytes leave exact room for a future `POLICY` (`0x03`) plaintext carrying `controller` (32 B), `policy` (32 B), and up to 14 bytes of policy metadata (such as an 8-byte expiry and flags) without changing `NOTE_BYTES` or `PAYLOAD_LENGTH`. A future `POLICY_SPLIT` (`0x04`) plaintext needs only 1 extra byte (`side`), matching the legacy `PS01` format. If a future P1 specification requires more than 78 extra bytes, `NOTE_PLAINTEXT_BYTES` can be raised to `223` B (`9` felts) or `254` B (`10` felts) before Pool V4 freezes.
+**Room for future P1 policy notes.** The plaintext size was chosen so that a future `POLICY` (`0x03`) plaintext can carry the depositor's creation backup, which `docs/policy-note-spec.md` §9.2 requires so that a refund needs only the seed. In BLAKE2s form the backup is 206 bytes: `version` and `note_type` (2 B), `asset` (32 B), `amount` (16 B), `controller` (32 B), `controller_class` (32 B), `handle` (32 B), `deadline` (8 B), `orest` (32 B), the policy nonce (16 B) and the refund account index (4 B). That leaves 48 bytes spare. A future `POLICY_SPLIT` (`0x04`) plaintext needs only 1 byte (`side`) beyond the ordinary body, matching the legacy `PS01` format. The 140 trailing bytes of an ordinary note are reserved for later fields, such as a memo. A 192-byte plaintext (8 felts) was rejected because the policy backup does not fit in it.
 
 **Validation-first parsing rules.** After AEAD decryption succeeds, the decoder checks every rule below before computing any BLAKE2s hash:
 
-1. `len(plaintext) == 192`.
+1. `len(plaintext) == 254`.
 2. `plaintext[0] == 0x01`.
 3. `plaintext[1]` is `0x01` or `0x02` (any other value, including reserved `0x03` and `0x04`, is rejected by v1 wallets).
-4. `plaintext[114..192] == 0x00^78`.
+4. `plaintext[114..254] == 0x00^140`.
 5. `0 < int_be(plaintext[2..34]) < 2^251`.
 6. `plaintext[34..66] != 0x00^32` and `plaintext[66..98] != 0x00^32`.
 7. If `note_type == 0x01`, `amount > 0`. If `note_type == 0x02`, `amount == 0`.
@@ -941,7 +941,7 @@ Every encrypted note holds a fixed **192-byte** plaintext (`NOTE_PLAINTEXT_BYTES
 
 Change outputs from spends and self-deposits into one's own account do not open a contact record. The wallet encrypts an `ORDINARY` (`0x01`) plaintext using the account's change keys `(k_change_enc, k_change_tag)` (Section 2.6), its own self-channel `counter`, a fresh CSPRNG 32-byte nonzero `rho`, and a fresh CSPRNG 24-byte `nonce`.
 
-Because `k_change_tag` and `k_change_enc` produce the exact same 248-byte (8-felt) structure and uniform distribution as a contact note, observers cannot distinguish a change output from a payment output.
+Because `k_change_tag` and `k_change_enc` produce the exact same 310-byte (10-felt) structure and uniform distribution as a contact note, observers cannot distinguish a change output from a payment output.
 
 ### 6.6 Dummy Outputs
 
@@ -949,9 +949,9 @@ When a spend has fewer than two real outputs, each unused output slot holds a ze
 
 1. Draw fresh CSPRNG nonzero 32-byte `receiver_dummy` and `rho_dummy`.
 2. Compute `cm_dummy = NOTE(chain, pool, token, 0, INNER(receiver_dummy, rho_dummy))`.
-3. Draw fresh CSPRNG bytes for `tag_dummy` (16 B), `nonce_dummy` (24 B), an ephemeral key `k_dummy` (32 B, nonzero), and `pt_dummy` (192 B).
+3. Draw fresh CSPRNG bytes for `tag_dummy` (16 B), `nonce_dummy` (24 B), an ephemeral key `k_dummy` (32 B, nonzero), and `pt_dummy` (254 B).
 4. Encrypt `aead_ct = XChaCha20-Poly1305.Encrypt(k_dummy, nonce_dummy, pt_dummy, note_ad(chain, pool, 0, tag_dummy))`, then immediately discard `k_dummy`.
-5. Output `tag_dummy || nonce_dummy || aead_ct` (248 bytes, 8 felts) and confirm `delivery_digest(words) != 0`.
+5. Output `tag_dummy || nonce_dummy || aead_ct` (310 bytes, 10 felts) and confirm `delivery_digest(words) != 0`.
 
 Running the same `XChaCha20-Poly1305.Encrypt` call with a discarded ephemeral key guarantees uniform code paths and IND$-CPA indistinguishability from real and change notes. The probability of `tag_dummy` colliding with any tracked tag is `2^-128` per tracked tag, and even on a collision AEAD decryption fails.
 
@@ -963,8 +963,8 @@ In `apply_spend_with_invoke` (`bench/b2s/pool/src/open_note.cairo`), each `OpenD
 
 1. Choose a fresh CSPRNG nonzero 32-byte `rho` and compute `inner = INNER(receiver, rho)`.
 2. Build an `OPEN_DESTINATION` (`note_type = 0x02`) plaintext carrying `asset = token`, `receiver`, `rho`, and `amount = 0`.
-3. Encrypt the plaintext to 248 bytes (8 felts) using `(k_change_enc, k_change_tag)` and the self-channel counter when the destination returns funds to the sender's own account, or using a contact's `(k_enc, k_tag)` and contact counter when funding a third-party recipient.
-4. Place `digest_to_felts(inner)` and the 8-felt `ciphertext` into `OpenDestination` when computing `ExecutionIntent`.
+3. Encrypt the plaintext to 310 bytes (10 felts) using `(k_change_enc, k_change_tag)` and the self-channel counter when the destination returns funds to the sender's own account, or using a contact's `(k_enc, k_tag)` and contact counter when funding a third-party recipient.
+4. Place `digest_to_felts(inner)` and the 10-felt `ciphertext` into `OpenDestination` when computing `ExecutionIntent`.
 
 **Resolution (recipient):**
 
@@ -992,7 +992,7 @@ A sync targets one finalized block `N` (`latest` / `ACCEPTED_ON_L2`). Data from 
 
 Wallets fetch pool events in bulk with `address = pool` and first key matching the pinned pool event selectors (`ContactPublished`, `NotePublished`, `NullifierSpent`, `OpenNoteFunded`, `AssetRegistered`, `Deposited`). **Wallets never bulk-sync the registry (`RecipientRegistered` events).** A payer looks up one recipient's registry entry directly over OHTTP (authenticated against `registry_commitments[recipient_address]` via Section 3.4) only when opening a new contact to that recipient. Wallets reject any event whose `from_address` differs from `pool` or whose selector is unexpected. Wallets never call `get_nullifier_spent` or any other per-note RPC view.
 
-**Why counts and the Merkle root alone are insufficient.** Checking `leaf_count`, `merkle_root`, and `contact_count` alone does not authenticate event content. A dishonest RPC can keep `contact_count` unchanged while replacing a `ContactPublished` record's 184 felts with random valid felts, hiding every payment on that contact. It can keep `leaf_count` and `merkle_root` unchanged while replacing a `NotePublished` ciphertext's 8 felts and recomputing a matching `NotePublished.digest`, hiding a received note while still passing `ev.digest == delivery_digest(ev.words)`. It can also omit or forge `NullifierSpent`, `OpenNoteFunded`, or `AssetRegistered` events because those three event streams have no on-chain count at all.
+**Why counts and the Merkle root alone are insufficient.** Checking `leaf_count`, `merkle_root`, and `contact_count` alone does not authenticate event content. A dishonest RPC can keep `contact_count` unchanged while replacing a `ContactPublished` record's 184 felts with random valid felts, hiding every payment on that contact. It can keep `leaf_count` and `merkle_root` unchanged while replacing a `NotePublished` ciphertext's 10 felts and recomputing a matching `NotePublished.digest`, hiding a received note while still passing `ev.digest == delivery_digest(ev.words)`. It can also omit or forge `NullifierSpent`, `OpenNoteFunded`, or `AssetRegistered` events because those three event streams have no on-chain count at all.
 
 **Pool V4 running accumulator requirements.** To bind the content and order of every pool event stream, Pool V4 maintains five running felt252 hash-chain accumulators in contract storage. All five start at `0` at pool deployment and update on every emitted event of their kind:
 
@@ -1038,14 +1038,14 @@ ACC_ASSET_TAG     = short_string("TMPL_ACC_ASSET_V1") # 0x544d504c5f4143435f4153
 
 **Why `asset_accumulator` is included.** Under Section 7.3 step 7, any note whose `asset` is absent from `AssetRegistered` is classified as `ERC20` once the asset log is synced. Without `asset_accumulator`, a dishonest RPC can omit an ERC721 or ERC1155 `AssetRegistered` event while passing every other check, causing the wallet to misclassify an NFT or semi-fungible note as an ERC20 token. Including `asset_accumulator` closes that attack at a cost of four Poseidon permutations per unique NFT or ERC1155 asset ever registered.
 
-**Authenticated pool-state read.** At target finalized block `N`, the wallet reads `leaf_count`, `merkle_root` (`u256`, two slots), `contact_count`, and all five running accumulators (`contact_accumulator`, `note_accumulator`, `nullifier_accumulator`, `open_funded_accumulator`, `asset_accumulator`) in a single batched `starknet_getStorageProof` call (JSON-RPC 0.8), verified against block `N`'s authenticated `global_state_root` using the exact Section 3.4 procedure (L1 state-update anchor or at least two independent providers). Wallets do not trust unauthenticated `starknet_call` views for completeness.
+**Authenticated pool-state read.** At target finalized block `N`, the wallet reads `leaf_count`, `merkle_root` (`u256`, two slots), `contact_count`, and all five running accumulators (`contact_accumulator`, `note_accumulator`, `nullifier_accumulator`, `open_funded_accumulator`, `asset_accumulator`) in a single batched `starknet_getStorageProof` call (JSON-RPC 0.8), verified against block `N`'s authenticated `global_state_root` using the exact Section 3.4 procedure (L1 state-update anchor or at least two independent providers). Wallets do not trust unauthenticated `starknet_call` views for completeness. The pool's storage variable names are pinned in `docs/pool-v4-spec.md` §3. There, `leaf_count` is `tree_count` and `merkle_root` is `tree_root`.
 
 A sync at block `N` is **complete** if and only if every condition below holds:
 
 1. The storage proof for `pool` at block `N` verifies against the authenticated `global_state_root` for `(chain, pool)`.
 2. `NotePublished` leaf indexes form the contiguous range `0..leaf_count - 1` with no gaps, no conflicting duplicates, and `leaf_count` equals the storage-proven `leaf_count`.
 3. The locally computed depth-32 BLAKE2s Merkle root over all leaves equals the storage-proven `merkle_root`.
-4. For every leaf `0..leaf_count - 1`, the locally recomputed `computed_digest = delivery_digest(words)` over its 8 ciphertext felts is nonzero and equals `NotePublished.digest`.
+4. For every leaf `0..leaf_count - 1`, the locally recomputed `computed_digest = delivery_digest(words)` over its 10 ciphertext felts is nonzero and equals `NotePublished.digest`.
 5. Folding `(index, cm_lo, cm_hi, computed_digest)` in ascending `index` order — using the locally recomputed `computed_digest` from the ciphertext felts, never trusting `NotePublished.digest` alone — yields a value equal to the storage-proven `note_accumulator`.
 6. `ContactPublished` indexes form the contiguous range `0..contact_count - 1` with no gaps, no conflicting duplicates, and `contact_count` equals the storage-proven `contact_count`.
 7. Folding `(contact_index, contact_record_digest(words))` in ascending `contact_index` order over every contact record's 184 felts yields a value equal to the storage-proven `contact_accumulator`.
@@ -1071,7 +1071,7 @@ Each tracked symmetric channel (an incoming contact, an outgoing contact, or an 
 Every leaf `NotePublished(index, commitment, digest, words)` is evaluated in this fixed order. Any failed check means "not ours" and must never panic.
 
 1. Skip the leaf if its delivery digest failed validation or its `index` had a conflicting event.
-2. Unpack `words` (8 felts, each `< 2^248`) into `EncryptedNote(tag, nonce, aead_ct)`.
+2. Unpack `words` (10 felts, each `< 2^248`) into `EncryptedNote(tag, nonce, aead_ct)`.
 3. Look up `tag` in the active tag table. If no `(channel, counter)` candidate matches, skip.
 4. For each candidate `(channel, counter)`, run `decrypt_note(channel.k_enc, chain, pool, counter, encrypted)`, which verifies XChaCha20-Poly1305 authentication over `note_ad(chain, pool, counter, tag)` and validates all plaintext fields before any BLAKE2s hashing (Section 6.4).
 5. Require `plaintext.receiver == channel.expected_receiver`.
@@ -1199,29 +1199,29 @@ Every protocol object has a fixed byte length and a fixed Starknet felt count.
 | Combined KEM public key `pk_kem` (`pk_xwing \|\| pk_hqc`) | 3,457 | 112 | 113 | 111 x 31 B + 1 x 16 B |
 | **Registry entry** (`receiver \|\| pk_kem`) | **3,489** | **114** | 115 (`u256` + `Span`) or 116 (`Span` + `Span`) | 2 digest felts + 112 packed words |
 | **Contact record** (`ct_xwing \|\| ct_hqc \|\| payer_hint \|\| check_value`) | **5,681** | **184** | **185** | 183 x 31 B + 1 x 8 B |
-| Note plaintext (`ORDINARY` or `OPEN_DESTINATION`) | 192 | — | — | Encrypted inside note |
-| **Encrypted note** (contact, change, dummy, or open destination) | **248** | **8** (`PAYLOAD_LENGTH`) | **9** | 8 x 31 B exact |
-| **Notes per R0 spend (2 outputs)** | **496** | **16** | **18** | 2 x 8 payload felts |
-| ERC721 / ERC1155 push-deposit hook `data` (`inner \|\| ciphertext`) | 280 | 10 | 11 | 2 digest felts + 8 note felts |
+| Note plaintext (`ORDINARY` or `OPEN_DESTINATION`) | 254 | — | — | Encrypted inside note |
+| **Encrypted note** (contact, change, dummy, or open destination) | **310** | **10** (`PAYLOAD_LENGTH`) | **11** | 10 x 31 B exact |
+| **Notes per R0 spend (2 outputs)** | **620** | **20** | **22** | 2 x 10 payload felts |
+| ERC721 / ERC1155 push-deposit hook `data` (`inner \|\| ciphertext`) | 342 | 12 | 13 | 2 digest felts + 10 note felts |
 | Incoming Viewing Key (IVK) | 162 (178 jumbled) | — | — | 302 chars (`SN_MAIN`), 305 chars (`SN_SEPOLIA`) |
 | Full Viewing Key (FVK) | 226 (242 jumbled) | — | — | 405 chars (`SN_MAIN`), 408 chars (`SN_SEPOLIA`) |
 
 ### 9.2 Calldata Comparison Against Today (Legacy X25519 Sealed Boxes)
 
-Pool V4 today (`bench/b2s/pool/src/spend.cairo`) uses legacy 304-byte X25519 sealed boxes (`PAYLOAD_LENGTH = 10` felts per note). Moving public-key work to a one-time contact record **reduces** per-spend calldata while upgrading to post-quantum hybrid delivery.
+Pool V4 today (`bench/b2s/pool/src/spend.cairo`) uses legacy 304-byte X25519 sealed boxes (`PAYLOAD_LENGTH = 10` felts per note). Moving public-key work to a one-time contact record keeps per-spend calldata the same while upgrading to post-quantum hybrid delivery.
 
-| Operation | Legacy X25519 (`PAYLOAD_LENGTH = 10`) | Post-quantum (`PAYLOAD_LENGTH = 8`) | Delta |
+| Operation | Legacy X25519 (`PAYLOAD_LENGTH = 10`) | Post-quantum (`PAYLOAD_LENGTH = 10`) | Delta |
 | --- | --- | --- | --- |
-| Single note ciphertext | 304 B (10 payload felts) | 248 B (8 payload felts) | **-56 B (-2 felts)** |
-| Two-output spend ciphertexts | 608 B (20 payload felts) | 496 B (16 payload felts) | **-112 B (-4 felts)** |
-| Full `Spend` struct calldata (excl. proof) | 48 felts | 44 felts | **-4 felts (-8.3%)** |
-| ERC20 deposit ciphertext | 10 payload felts | 8 payload felts | **-2 felts** |
-| ERC721/ERC1155 hook `data` (`inner \|\| ct`) | 12 felts | 10 felts | **-2 felts** |
-| Open-note destination ciphertext | 10 payload felts | 8 payload felts | **-2 felts** |
+| Single note ciphertext | 304 B (10 payload felts) | 310 B (10 payload felts) | +6 B (0 felts) |
+| Two-output spend ciphertexts | 608 B (20 payload felts) | 620 B (20 payload felts) | +12 B (0 felts) |
+| Full `Spend` struct calldata (excl. proof) | 48 felts | 48 felts | 0 |
+| ERC20 deposit ciphertext | 10 payload felts | 10 payload felts | 0 |
+| ERC721/ERC1155 hook `data` (`inner \|\| ct`) | 12 felts | 12 felts | 0 |
+| Open-note destination ciphertext | 10 payload felts | 10 payload felts | 0 |
 | One-time recipient registration | 0 (off-chain address) | 3,489 B (114 payload felts) | **+114 felts once per recipient** |
 | One-time directional contact opening | 0 | 5,681 B (184 payload felts) | **+184 felts once per payer->recipient pair** |
 
-**Amortization.** Placing X-Wing + HQC-1 directly inside every note would cost at least 187 felts per note (374 felts per spend). Amortizing the 184-felt contact record across repeated payments saves 179 felts per note after the first contact opening. Against legacy classical sealed boxes, a single spend becomes 4 felts cheaper, and a directional contact's 184 felts break even after 46 two-output spends (or 92 single-output payments).
+**Amortization.** Placing X-Wing + HQC-1 directly inside every note would cost at least 189 felts per note (378 felts per spend). Amortizing the 184-felt contact record across repeated payments saves 179 felts per note after the first contact opening. Against legacy classical sealed boxes, a spend costs the same, so the one-time registration and contact records are the whole calldata cost of post-quantum delivery.
 
 ### 9.3 Client Memory and Scanning Cost
 
@@ -1247,7 +1247,7 @@ Pool V4 today (`bench/b2s/pool/src/spend.cairo`) uses legacy 304-byte X25519 sea
 | Contact KEM (component 2) | HQC-1 (`v5.1.0`) | NIST Level 1 | Code-based PQ (`2-DQCSD-P` / `3-DQCSD-PT`) | Independent mathematical family from lattices; even `w_r = w_e = 76` preserves anonymity |
 | KEM combiner | SHA3-256 over secrets, ciphertexts, public keys | 256-bit | 128-bit | OR-IND-CCA2 (Section 4.4); AND contact anonymity (Section 4.5) |
 | Contact check value & note tags | HMAC-SHA256 (128-bit truncated) | 128-bit MAC/PRF | 128-bit PRF (256-bit key) | 128-bit collision/forgery floor |
-| `payer_hint` & note encryption | XChaCha20-Poly1305 | 256-bit key / ~100-bit Poly1305 | 128-bit confidentiality (Grover) / ~100-bit information-theoretic Poly1305 | Forgery bound at most `8 * ceil(L / 16) / 2^106` per attempt (`~2^-99` to `2^-102` for 208 B); one-time key per message |
+| `payer_hint` & note encryption | XChaCha20-Poly1305 | 256-bit key / ~100-bit Poly1305 | 128-bit confidentiality (Grover) / ~100-bit information-theoretic Poly1305 | Forgery bound at most `8 * ceil(L / 16) / 2^106` per attempt (about `2^-99` for a 270-byte note ciphertext); one-time key per message |
 | Viewing key string encoding | ZIP-316 F4Jumble (BLAKE2b) + Bech32m | Unkeyed diffusion + error detection | Post-quantum (no secrecy assumed from encoding) | Protects against typos and cross-type confusion |
 | Ledger fallback (Phase 1 & Phase 2) | CSPRNG root (Phase 1) / SLIP-0021 HMAC-SHA512 (Phase 2) | 256-bit | 128-bit | ECDSA-signature derivation explicitly forbidden |
 | OHTTP lookup encapsulation (registry & proof fetches) | HPKE with PQ hybrid KEM (e.g., X-Wing HPKE ciphersuite) | >= 128-bit | Post-quantum hybrid | Required so harvest-now-decrypt-later eavesdroppers cannot recover which recipient address a payer looked up |
@@ -1258,7 +1258,7 @@ Pool V4 today (`bench/b2s/pool/src/spend.cairo`) uses legacy 304-byte X25519 sea
 
 - **Contact opening vs first payment.** Opening a contact right before sending a spend in the same block or transaction lets observers link the new contact to that spend and mark it as a first payment. Wallets must submit `publish_contact` in its own standalone relayer transaction ahead of payments, and ideally add a randomized delay or batch contact openings before paying.
 - **Registration timing and one account index per address.** Calling `register` from a Starknet account is a public transaction linking that Starknet address to `(receiver, pk_kem)`. That link is intentional because recipients receive at plain Starknet addresses. Reusing the same `(receiver, pk_kem)` under two Starknet addresses would publicly link those two addresses on chain. Wallets must therefore assign one distinct `account_index` per registered Starknet address, and Pool V4 refuses any `register` call whose `receiver` is already registered (Section 3.1). Users who want an unlinked receiving identity register a separate Starknet account using a fresh `account_index` funded through an unlinked source.
-- **Uniform sizes.** All encrypted notes (contact payments, change, self-deposits, dummies, open-note destinations) are identically 248 bytes (8 felts). All contact records are identically 5,681 bytes (184 felts). Sizes leak nothing about note type or relationship.
+- **Uniform sizes.** All encrypted notes (contact payments, change, self-deposits, dummies, open-note destinations) are identically 310 bytes (10 felts). All contact records are identically 5,681 bytes (184 felts). Sizes leak nothing about note type or relationship.
 - **Registry lookup privacy.** Wallets never bulk-sync the registry (Section 7.1). Fetching one recipient's registry entry and storage proof directly from an RPC node reveals which recipient the payer intends to contact. Payers must send both single-entry lookups and storage proofs through OHTTP using a PQ hybrid HPKE KEM (`bench/wallet-formats/CONTEXT.md` §3). Bucket downloads or PIR can replace OHTTP lookups later with no format change.
 - **Equal note tags.** Two on-chain notes carrying the same 16-byte tag publicly link those two leaves to the same symmetric channel and prove both are real (neither is a dummy output). Single-device counter reservations (Section 6.2.1) eliminate equal tags in ordinary use, across both multiple in-flight spends and multiple outputs in one transaction. Two uncoordinated devices racing on one channel before syncing remain an accepted residual linkage risk (Section 10.5).
 - **RPC metadata.** Wallets must never call per-note RPC views (`get_nullifier_spent`, per-note `get_delivery_digest`, per-asset metadata lookups). All pool reads use bulk event ranges or storage-proven global accumulators over `X25519MLKEM768` TLS.
@@ -1267,7 +1267,7 @@ Pool V4 today (`bench/b2s/pool/src/spend.cairo`) uses legacy 304-byte X25519 sea
 
 Anyone can call `publish_contact` with 184 random felts (passing canonical word bounds) to create a spam contact record.
 
-- **Economic cost to attacker.** Every spam record pays L2 execution and L1 data-availability gas for 184 calldata felts (~5.7 KB).
+- **Economic cost to attacker.** Every spam record pays L2 gas for 184 calldata felts (~5.7 KB), the same felts again in its event, and two storage writes (`contact_count` and `contact_accumulator`).
 - **Cost to recipients.** Each recipient runs one X-Wing decapsulation and one HQC-1 decapsulation per spam record (~0.5–1 ms with cached expanded PKE keys), then rejects it at `check_value` (false-positive probability `2^-128`). Rejected records consume zero tag-table memory and zero persistent state. Even 10,000 spam records cost only ~5–10 seconds of one-time CPU across a sync.
 - **Cost to payers during recovery.** Payer recovery rejects each spam record after a single 96-byte XChaCha20-Poly1305 decryption (~1–2 microseconds), so 10,000 spam records cost ~10–20 milliseconds and zero registry lookups.
 - **Future mitigations.** If cheap gas ever makes high-volume contact spam practical, the relayer can require a small proof-of-work stamp or ticket per contact opening, or the pool can require a small burn/fee, without altering the contact record byte format.
@@ -1308,19 +1308,19 @@ These formats are explicitly shaped so a future compact-scan protocol can sync m
 
 1. **Separated contact stream.** `ContactPublished` events are indexed contiguously (`0..contact_count - 1`) and authenticated by `contact_accumulator`. A compact client downloads only new contact records (or only records since its last synced `contact_index`), verifies `contact_accumulator`, runs trial decapsulation locally (recipient) and `payer_hint` trial decryption locally (payer), and learns its small set of active `(k_enc, k_tag)` channels.
 2. **Tag-indexed note stream.** Every `NotePublished` leaf begins with its 16-byte `tag` in bytes `0..16` (the high 16 bytes of `words[0]`). A compact-scan index can serve compact blocks containing `(leaf_index, commitment, digest, tag)` (96 bytes per leaf instead of 248 bytes of ciphertext, a 61% bandwidth reduction) so the client still verifies `note_accumulator` over every leaf, or support oblivious/bucketed tag matching (e.g., matching on a 2-byte or 3-byte prefix of `tag` over OHTTP or PIR).
-3. **Zero public-key work per note.** Matching every incoming, change, and sent note uses only local HMAC-SHA256 tag precomputation (`0..highest_matched + 64` tags per active channel) and O(1) hash lookups. Full 248-byte ciphertexts are fetched (via bucket download or OHTTP) only for matched tags, and `delivery_digest(words) == digest` is verified on every fetched ciphertext.
+3. **Zero public-key work per note.** Matching every incoming, change, and sent note uses only local HMAC-SHA256 tag precomputation (`0..highest_matched + 64` tags per active channel) and O(1) hash lookups. Full 310-byte ciphertexts are fetched (via bucket download or OHTTP) only for matched tags, and `delivery_digest(words) == digest` is verified on every fetched ciphertext.
 4. **Completeness under compact scan.** A compact client still verifies `leaf_count`, `merkle_root`, `contact_count`, and all five running accumulators (`contact_accumulator`, `note_accumulator`, `nullifier_accumulator`, `open_funded_accumulator`, `asset_accumulator`) via `starknet_getStorageProof` against an authenticated finalized `global_state_root` (Section 3.4 and Section 7.1).
 5. **Privacy constraint for compact scan.** A compact-scan client must never send raw 16-byte tags directly to an untrusted server without blinding, bucketing, or PIR, because raw tags reveal which leaves belong to the same wallet and expose contact activity counts to the server.
 
 ### 10.9 Open Questions for the Owner and the Math Reviewer
 
 1. **HQC-1 final NIST FIPS draft alignment (Owner + Math Reviewer).** This spec pins HQC-1 v5.1.0 (`pk = 2,241 B`, `dk = 32 B`, `ct = 4,433 B`, `ss = 32 B`, `w = 67`, `w_r = w_e = 76`). Before freezing Pool V4 constants, confirm that the final published NIST FIPS HQC draft and chosen Rust/WASM crate keep these exact sizes, even `w_r` and `w_e`, deterministic internal entry points, and top-3-bit padding checks.
-2. **112-byte sealed `payer_hint` in the contact record (Owner + Math Reviewer).** Sealing `recipient_address || receiver || ss_combined` inside `payer_hint` (5,681 B, 184 felts vs 5,569 B, 180 felts without it, a 4-felt trade-off) lets fresh-device payer recovery run in one symmetric AEAD call per contact record with zero registry lookups and zero KEM calls. Confirm this 4-felt trade-off and the equivalent `k_payer_hint` / `k_payer` compromise scope are accepted.
-3. **Note plaintext size (`192 B`, `PAYLOAD_LENGTH = 8` felts) vs P1 policy notes (Owner).** Confirm that 78 bytes of trailing reserved space beyond the 114-byte ordinary body suffices for future Blake2s P1 policy notes (`controller` 32 B + `policy` 32 B + 14 B metadata), or whether `PAYLOAD_LENGTH = 9` (223 B plaintext) or `10` (254 B plaintext) is preferred before Pool V4 freezes.
+2. **112-byte sealed `payer_hint` in the contact record. Decided 2026-12-11: keep it.** Sealing `recipient_address || receiver || ss_combined` inside `payer_hint` (5,681 B, 184 felts vs 5,569 B, 180 felts without it, a 4-felt trade-off) lets fresh-device payer recovery run in one symmetric AEAD call per contact record with zero registry lookups and zero KEM calls. Confirm this 4-felt trade-off and the equivalent `k_payer_hint` / `k_payer` compromise scope are accepted.
+3. **Note plaintext size. Decided 2026-12-11:** `PAYLOAD_LENGTH = 10` (254-byte plaintext), so that P1's 206-byte creation backup fits with 48 bytes spare (Section 6.4). The P1 specification still has to define two things this spec leaves open. The standard refund note needs a nonce and tag derived from the policy nonce, so the wallet can rebuild it byte for byte from the seed. Outcome notes need tags that do not hold contact counter reservations, because an outcome may settle months later or never.
 4. **Ledger fallback rollout (Owner).** Confirm whether Phase 1 (standalone 24-word/passkey Templar root with Ledger as external deposit/withdrawal/one-time-registry signer) is acceptable for launch, or whether Phase 2 (SLIP-0021 symmetric derivation APDU in the Ledger Starknet app) is required before launch.
 5. **Outis root HKDF salt (Owner).** Confirm Outis computes `root = HKDF-SHA256(seed, info = "outis/seed/v1")` with RFC 5869 empty salt (32 zero bytes). Templar itself treats the 32-byte `root` as an opaque input.
 6. **Pool V4 contract interface additions (Owner / Pool Spec).** Confirm Pool V4 will add `register(receiver, pk_kem)` (write-once, caller-only, 114 payload felts, writing `registry_commitments[caller]` and `registered_receivers[receiver]` while refusing duplicate `receiver`), `publish_contact(record)` (184 payload felts, emitting contiguous `contact_index`), `contact_count`, and the five running storage accumulators (`contact_accumulator`, `note_accumulator`, `nullifier_accumulator`, `open_funded_accumulator`, `asset_accumulator`) readable via `starknet_getStorageProof`.
 7. **Combiner QROM security and derandomized encapsulation (Math Reviewer).** Review the explicit QROM O2H combiner bound (Section 4.4) and the derandomized encapsulation PRF assumption (`k_payer` -> `(eseed_xwing, eseed_hqc)`).
-8. **Nesting one KEM ciphertext inside the other to address AND-anonymity (Owner + Math Reviewer).** In the parallel combiner specified here, contact-record recipient anonymity is an **AND** property requiring both ML-KEM-768 and HQC-1 to hold (Section 4.5). Can nesting one ciphertext under a key derived from the other KEM remove this limitation? **No — single nesting does not achieve symmetric OR-anonymity.** Encrypting `ct_inner` under a mask derived from `ss_outer` shields `ct_inner` if the inner KEM breaks, so recipient anonymity holds whenever the outer KEM holds, but if the outer KEM breaks, an attacker still breaks `ct_outer` directly against the public registry. Mutual nesting is impossible non-interactively because the recipient must decapsulate at least one outer ciphertext before unmasking the inner one. Single nesting therefore trades symmetric `ML-KEM AND HQC-1` anonymity for asymmetric `outer-KEM-only` anonymity (for example, hiding `ct_hqc` inside `ss_xwing` relies solely on ML-KEM-768 for anonymity, protecting against an HQC-1 break but not an ML-KEM-768 break). The wire cost of single nesting is small (0 bytes for a stream-cipher mask using `check_value` for authentication, or +16 bytes / +1 felt if an outer check tag is added to skip inner decapsulation on non-matching spam records, which would cut spam-scan CPU by ~60–70%), at the cost of breaking symmetry between ML-KEM-768 and HQC-1 and complicating the hybrid CCA2 proof. Decide whether to keep the simpler symmetric parallel layout or adopt single nesting (and if so, which KEM is outer).
+8. **Nesting one KEM ciphertext inside the other to address AND-anonymity. Decided 2026-12-11: keep the parallel layout.** In the parallel combiner specified here, contact-record recipient anonymity is an **AND** property requiring both ML-KEM-768 and HQC-1 to hold (Section 4.5). Can nesting one ciphertext under a key derived from the other KEM remove this limitation? **No — single nesting does not achieve symmetric OR-anonymity.** Encrypting `ct_inner` under a mask derived from `ss_outer` shields `ct_inner` if the inner KEM breaks, so recipient anonymity holds whenever the outer KEM holds, but if the outer KEM breaks, an attacker still breaks `ct_outer` directly against the public registry. Mutual nesting is impossible non-interactively because the recipient must decapsulate at least one outer ciphertext before unmasking the inner one. Single nesting therefore trades symmetric `ML-KEM AND HQC-1` anonymity for asymmetric `outer-KEM-only` anonymity (for example, hiding `ct_hqc` inside `ss_xwing` relies solely on ML-KEM-768 for anonymity, protecting against an HQC-1 break but not an ML-KEM-768 break). The wire cost of single nesting is small (0 bytes for a stream-cipher mask using `check_value` for authentication, or +16 bytes / +1 felt if an outer check tag is added to skip inner decapsulation on non-matching spam records, which would cut spam-scan CPU by ~60–70%), at the cost of breaking symmetry between ML-KEM-768 and HQC-1 and complicating the hybrid CCA2 proof. Decide whether to keep the simpler symmetric parallel layout or adopt single nesting (and if so, which KEM is outer).
 9. **Tag window parameters (Owner + Math Reviewer).** Confirm `TAG_WINDOW_SIZE = 64` forward look-ahead combined with full `0..highest_matched` historical tag retention and sender caps `MAX_PENDING_RESERVATIONS = 16` / `MAX_COUNTER_GAP = 48` strikes the right balance between offline/multi-device tolerance and client memory.
 10. **Post-quantum protection for unregistered accounts (Owner).** Write-once registration protects registered Starknet accounts against a future quantum Stark-key forger, but an account that has not registered yet could be front-run once quantum computers exist. Track Starknet's native post-quantum account signature roadmap for long-term registration protection.

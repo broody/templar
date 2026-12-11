@@ -1238,16 +1238,16 @@ def test_poseidon_and_delivery_digest() -> None:
     assert a721 != a1155
     expect_error(lambda: poseidon.asset_id(99, SAMPLE_TOKEN), "unknown token standard")
 
-    # Delivery digest matches `Poseidon('CTRL_DELIVERY_V1', 248, words[0..8])`.
+    # Delivery digest matches `Poseidon('CTRL_DELIVERY_V1', 310, words[0..10])`.
     raw = bytes((i * 29 + 5) & 0xFF for i in range(notes.NOTE_BYTES))
     words = encoding.bytes_to_felts(raw)
-    assert len(words) == notes.PAYLOAD_LENGTH == 8
+    assert len(words) == notes.PAYLOAD_LENGTH == 10
     expected = poseidon.poseidon_hash_span([poseidon.DELIVERY_TAG, notes.NOTE_BYTES, *words])
     assert notes.delivery_digest(words) == expected
 
     # Delivery digest rejects wrong felt count or word >= 2^248.
-    expect_error(lambda: notes.delivery_digest(words[:-1]), "7 felts")
-    expect_error(lambda: notes.delivery_digest(words + [0]), "9 felts")
+    expect_error(lambda: notes.delivery_digest(words[:-1]), "9 felts")
+    expect_error(lambda: notes.delivery_digest(words + [0]), "11 felts")
     bad = list(words)
     bad[3] = 1 << 248
     expect_error(lambda: notes.delivery_digest(bad), "word >= 2^248")
@@ -1281,23 +1281,23 @@ def test_note_plaintext_roundtrip_and_rejections() -> None:
 
     pt_ord = notes.make_ordinary_plaintext(SAMPLE_TOKEN, recv, rho, 123456789)
     raw_ord = pt_ord.to_bytes()
-    assert len(raw_ord) == notes.NOTE_PLAINTEXT_BYTES == 192
+    assert len(raw_ord) == notes.NOTE_PLAINTEXT_BYTES == 254
     assert raw_ord[0] == notes.NOTE_VERSION
     assert raw_ord[1] == notes.NOTE_TYPE_ORDINARY
-    assert raw_ord[114:] == bytes(78)
+    assert raw_ord[114:] == bytes(140)
     assert notes.NotePlaintext.from_bytes(raw_ord) == pt_ord
 
     pt_open = notes.make_open_destination_plaintext(SAMPLE_TOKEN, recv, rho)
     raw_open = pt_open.to_bytes()
-    assert len(raw_open) == 192
+    assert len(raw_open) == 254
     assert raw_open[1] == notes.NOTE_TYPE_OPEN_DESTINATION
     assert raw_open[98:114] == bytes(16)
-    assert raw_open[114:] == bytes(78)
+    assert raw_open[114:] == bytes(140)
     assert notes.NotePlaintext.from_bytes(raw_open) == pt_open
 
     # Rejections on malformed plaintexts.
-    expect_error(lambda: notes.NotePlaintext.from_bytes(raw_ord[:-1]), "191-byte plaintext")
-    expect_error(lambda: notes.NotePlaintext.from_bytes(raw_ord + b"\x00"), "193-byte plaintext")
+    expect_error(lambda: notes.NotePlaintext.from_bytes(raw_ord[:-1]), "253-byte plaintext")
+    expect_error(lambda: notes.NotePlaintext.from_bytes(raw_ord + b"\x00"), "255-byte plaintext")
 
     for bad_ver in (0x00, 0x02):
         b = bytearray(raw_ord)
@@ -1309,7 +1309,7 @@ def test_note_plaintext_roundtrip_and_rejections() -> None:
         b[1] = bad_type
         expect_error(lambda x=bytes(b): notes.NotePlaintext.from_bytes(x), f"note_type {bad_type:#x}")
 
-    for pad_off in (114, 150, 191):
+    for pad_off in (114, 180, 253):
         b = bytearray(raw_ord)
         b[pad_off] = 0x01
         expect_error(lambda x=bytes(b): notes.NotePlaintext.from_bytes(x), f"nonzero pad at {pad_off}")
@@ -1356,8 +1356,8 @@ def test_note_aead_roundtrip_and_negative_cases() -> None:
 
     raw = enc.to_bytes()
     words = enc.to_felts()
-    assert len(raw) == notes.NOTE_BYTES == 248
-    assert len(words) == notes.PAYLOAD_LENGTH == 8
+    assert len(raw) == notes.NOTE_BYTES == 310
+    assert len(words) == notes.PAYLOAD_LENGTH == 10
     assert enc.delivery_digest() != 0
     assert notes.EncryptedNote.from_felts(words) == enc
 
@@ -1394,11 +1394,11 @@ def test_note_aead_roundtrip_and_negative_cases() -> None:
     assert notes.decrypt_note(detected.k_enc, SN_SEPOLIA, SAMPLE_POOL, 0, hostile_enc) is None
 
     # Negative: malformed felt counts and word bounds.
-    expect_error(lambda: notes.EncryptedNote.from_felts(words[:-1]), "7 felts")
-    expect_error(lambda: notes.EncryptedNote.from_felts(words + [0]), "9 felts")
+    expect_error(lambda: notes.EncryptedNote.from_felts(words[:-1]), "9 felts")
+    expect_error(lambda: notes.EncryptedNote.from_felts(words + [0]), "11 felts")
     bad_words = list(words)
-    bad_words[7] = 1 << 248
-    expect_error(lambda: notes.EncryptedNote.from_felts(bad_words), "word 7 >= 2^248")
+    bad_words[9] = 1 << 248
+    expect_error(lambda: notes.EncryptedNote.from_felts(bad_words), "word 9 >= 2^248")
 
 
 def test_change_dummy_and_indistinguishability() -> None:
@@ -1453,9 +1453,9 @@ def test_change_dummy_and_indistinguishability() -> None:
     )
 
     for obj in (contact_note, chg1, open_note, dummy.encrypted):
-        assert len(obj.to_bytes()) == notes.NOTE_BYTES == 248
+        assert len(obj.to_bytes()) == notes.NOTE_BYTES == 310
         words = obj.to_felts()
-        assert len(words) == notes.PAYLOAD_LENGTH == 8
+        assert len(words) == notes.PAYLOAD_LENGTH == 10
         assert all(0 <= w < encoding.WORD_BOUND for w in words)
         assert obj.delivery_digest() != 0
 
@@ -3048,7 +3048,7 @@ def test_vectors_match_checked_in_file() -> None:
     assert int(data["recovery_snapshot"]["open_funded_accumulator"], 16) != 0
     assert len(data["registry_entry"]["pk_kem_felts"]) == kem.REGISTRY_PK_FELTS == 112
     assert len(data["contact_record"]["record_felts"]) == kem.CONTACT_RECORD_FELTS == 184
-    assert len(data["notes"]["contact_ordinary"]["felts"]) == notes.PAYLOAD_LENGTH == 8
+    assert len(data["notes"]["contact_ordinary"]["felts"]) == notes.PAYLOAD_LENGTH == 10
     assert data["notes"]["contact_ordinary"]["tag"] == data["notes"]["contact_duplicate_tag"]["tag"]
     assert data["notes"]["contact_ordinary"]["nonce"] != data["notes"]["contact_duplicate_tag"]["nonce"]
 

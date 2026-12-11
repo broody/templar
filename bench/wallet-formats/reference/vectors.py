@@ -173,7 +173,7 @@ def generate_vectors() -> dict[str, Any]:
         tag=bytes.fromhex("63" * 16),
         nonce=bytes.fromhex("64" * 24),
         ephemeral_key=bytes.fromhex("65" * 32),
-        dummy_plaintext=bytes.fromhex("66" * 192),
+        dummy_plaintext=bytes.fromhex("66" * 254),
     )
 
     # 7. Viewing keys (Sepolia and Mainnet).

@@ -1,9 +1,9 @@
 """Encrypted notes, tag PRF, plaintexts, change notes, dummy outputs, and open-note destinations.
 
 Corresponds to Section 6 of `docs/wallet-formats-spec.md`.
-- Note wire layout: `tag (16 B) || nonce (24 B) || aead_ct (208 B)` = 248 bytes.
-- Pool `PAYLOAD_LENGTH = 8` felts (`8 * 31 = 248` bytes; every felt strictly below `2^248`).
-- Plaintext fixed size: 192 bytes (`version`, `note_type`, `asset`, `receiver`, `rho`, `amount`, 78 B zero padding).
+- Note wire layout: `tag (16 B) || nonce (24 B) || aead_ct (270 B)` = 310 bytes.
+- Pool `PAYLOAD_LENGTH = 10` felts (`10 * 31 = 310` bytes; every felt strictly below `2^248`).
+- Plaintext fixed size: 254 bytes (`version`, `note_type`, `asset`, `receiver`, `rho`, `amount`, 140 B zero padding).
 """
 from __future__ import annotations
 
@@ -36,13 +36,13 @@ NOTE_TYPE_POLICY_SPLIT_RESERVED = 0x04
 
 NOTE_TAG_LEN = 16
 NOTE_NONCE_LEN = aead.NONCE_LEN  # 24 bytes
-NOTE_PLAINTEXT_BYTES = 192
-NOTE_AEAD_CT_BYTES = NOTE_PLAINTEXT_BYTES + aead.TAG_LEN  # 208 bytes
-NOTE_BYTES = NOTE_TAG_LEN + NOTE_NONCE_LEN + NOTE_AEAD_CT_BYTES  # 248 bytes
-PAYLOAD_LENGTH = felt_count_for_bytes(NOTE_BYTES)  # 8 felts (8 * 31 = 248)
+NOTE_PLAINTEXT_BYTES = 254
+NOTE_AEAD_CT_BYTES = NOTE_PLAINTEXT_BYTES + aead.TAG_LEN  # 270 bytes
+NOTE_BYTES = NOTE_TAG_LEN + NOTE_NONCE_LEN + NOTE_AEAD_CT_BYTES  # 310 bytes
+PAYLOAD_LENGTH = felt_count_for_bytes(NOTE_BYTES)  # 10 felts (10 * 31 = 310)
 
 NOTE_PLAINTEXT_BODY_LEN = 114  # 1 + 1 + 32 + 32 + 32 + 16
-NOTE_PLAINTEXT_PAD_LEN = NOTE_PLAINTEXT_BYTES - NOTE_PLAINTEXT_BODY_LEN  # 78 bytes
+NOTE_PLAINTEXT_PAD_LEN = NOTE_PLAINTEXT_BYTES - NOTE_PLAINTEXT_BODY_LEN  # 140 bytes
 
 # Domain labels (prefix-free, under "templar/" and terminated by 0x00).
 NOTE_TAG_LABEL = b"templar/note-tag/v1\x00"  # 20 bytes
@@ -66,15 +66,15 @@ def note_aad(chain: int, pool: int, counter: int, tag: bytes) -> bytes:
 
 
 def delivery_digest(words: list[int] | tuple[int, ...]) -> int:
-    """Compute Pool V4 delivery digest `Poseidon('CTRL_DELIVERY_V1', 248, words[0..8])`."""
-    # Validates exact length (8 felts) and every word in `[0, 2^248)` before hashing.
+    """Compute Pool V4 delivery digest `Poseidon('CTRL_DELIVERY_V1', 310, words[0..10])`."""
+    # Validates exact length (10 felts) and every word in `[0, 2^248)` before hashing.
     felts_to_bytes(words, NOTE_BYTES)
     return poseidon.poseidon_hash_span([poseidon.DELIVERY_TAG, NOTE_BYTES, *words])
 
 
 @dataclass(frozen=True)
 class NotePlaintext:
-    """Validated 192-byte note plaintext (either `ORDINARY` or `OPEN_DESTINATION`)."""
+    """Validated 254-byte note plaintext (either `ORDINARY` or `OPEN_DESTINATION`)."""
 
     note_type: int
     asset: int
@@ -95,7 +95,7 @@ class NotePlaintext:
             raise ValueError("open-note destination plaintext amount must be zero")
 
     def to_bytes(self) -> bytes:
-        """Encode into the exact 192-byte canonical plaintext layout."""
+        """Encode into the exact 254-byte canonical plaintext layout."""
         return (
             bytes([NOTE_VERSION, self.note_type])
             + felt32_be(self.asset)
@@ -107,7 +107,7 @@ class NotePlaintext:
 
     @classmethod
     def from_bytes(cls, data: bytes) -> NotePlaintext:
-        """Decode and validate a 192-byte plaintext before any hashing."""
+        """Decode and validate a 254-byte plaintext before any hashing."""
         raw = check_bytes(data, NOTE_PLAINTEXT_BYTES, "plaintext")
         if raw[0] != NOTE_VERSION:
             raise ValueError(f"unsupported plaintext version: {raw[0]:#x}")
@@ -171,7 +171,7 @@ def make_open_destination_plaintext(asset: int, receiver: bytes, rho: bytes) -> 
 
 @dataclass(frozen=True)
 class EncryptedNote:
-    """Fixed-size 248-byte (8-felt) encrypted note payload."""
+    """Fixed-size 310-byte (10-felt) encrypted note payload."""
 
     tag: bytes
     nonce: bytes
@@ -266,7 +266,7 @@ def create_dummy_output(
     ephemeral_key: bytes | None = None,
     dummy_plaintext: bytes | None = None,
 ) -> DummyOutput:
-    """Create a zero-value dummy output whose 248-byte ciphertext matches real notes.
+    """Create a zero-value dummy output whose 310-byte ciphertext matches real notes.
 
     All optional byte parameters default to fresh CSPRNG bytes; explicit values exist only
     for deterministic vectors and tests. `ephemeral_key` is discarded immediately.
@@ -322,7 +322,7 @@ def build_open_destination_payload(
     rho: bytes,
     nonce: bytes | None = None,
 ) -> tuple[bytes, EncryptedNote]:
-    """Build `(inner (32 B), encrypted_note (248 B))` for a Pool V4 `OpenDestination`."""
+    """Build `(inner (32 B), encrypted_note (310 B))` for a Pool V4 `OpenDestination`."""
     pt = make_open_destination_plaintext(token, receiver, rho)
     encrypted = encrypt_note(k_enc, k_tag, chain, pool, counter, pt, nonce=nonce)
     return pt.inner(), encrypted
