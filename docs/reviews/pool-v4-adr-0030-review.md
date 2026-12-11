@@ -107,8 +107,12 @@ published to find its own outgoing contacts.
 
 After revision 3, `python3 -I bench/wallet-formats/check.py` still passes 43 of 43.
 
+## Acceptance
+
+The owner accepted revision 3 of both documents on 2026-12-11 (TODO A3 and A4). ADR-0030 stays
+Proposed until its own conditions are met.
+
 ## Still open
 
 - The Python reference doesn't yet model checkpoints or the late start of the contact stream.
   B1 adds it for the differential test.
-- A3 and A4 stay unchecked in TODO.md until the owner accepts them.

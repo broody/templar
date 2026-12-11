@@ -66,8 +66,8 @@ Templar post-quantum secure (PQS).
     Low fixes were not reviewed again.
   - The reference matches the official X-Wing vectors and all 100 HQC-1 known-answer tests. Its
     ML-KEM-768 also matched OpenSSL 3.5 on random keys.
-- [ ] **A3. The pool V4 spec,** [docs/pool-v4-spec.md](docs/pool-v4-spec.md), revision 3 after the
-  2026-12-11 review and its delta check. It describes Pool V4 and its routing adapter as built in `bench/b2s`, and adds
+- [x] **A3. The pool V4 spec,** [docs/pool-v4-spec.md](docs/pool-v4-spec.md), revision 3 after the
+  2026-12-11 review and its delta check. Accepted by the owner on 2026-12-11. It describes Pool V4 and its routing adapter as built in `bench/b2s`, and adds
   what the wallet formats spec requires of the pool:
   - `register(receiver, pk_kem)`, write-once and caller-only, recording the contact count at
     registration;
@@ -79,7 +79,7 @@ Templar post-quantum secure (PQS).
 
   The pool owner, which can swap the verifier, must be an all-SLH-DSA account (owner and guardian,
   OutisAccount 0.6.0). So must the deposit list provider (ADR-0028), if it's built.
-- [ ] **A4. An ADR for post-quantum delivery and root-derived keys.** Drafted 2026-12-11 as
+- [x] **A4. An ADR for post-quantum delivery and root-derived keys.** Drafted 2026-12-11 as
   [ADR-0030](docs/adr/0030-post-quantum-delivery-and-root-derived-keys.md) (proposed). It records
   every format decision, plus three settled that day:
   - Ledger accounts get Templar keys only through a SLIP-0021 derivation in a Ledger app (D5).
@@ -93,8 +93,9 @@ Templar post-quantum secure (PQS).
   rather than a contact fee, documenting the 16-byte Outis seed as level 1, and an extension
   region that version 1 accepts and ignores. Revision 2 of both documents applied them and the
   other fixes. The delta check of revision 2 gave CONDITIONAL GO from both reviewers, and the
-  owner then decided that payers register too. Revision 3 applies both. A3 and A4 stay unchecked
-  until the owner accepts them.
+  owner then decided that payers register too. Revision 3 applies both. The owner accepted A3 and
+  A4 on 2026-12-11. ADR-0030 stays Proposed until its own conditions are met: the HQC standard
+  check, the reference modelling checkpoints, and B1 built.
 
 ### B. Contracts (`bench/b2s`)
 
