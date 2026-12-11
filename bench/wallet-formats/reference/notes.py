@@ -3,7 +3,7 @@
 Corresponds to Section 6 of `docs/wallet-formats-spec.md`.
 - Note wire layout: `tag (16 B) || nonce (24 B) || aead_ct (270 B)` = 310 bytes.
 - Pool `PAYLOAD_LENGTH = 10` felts (`10 * 31 = 310` bytes; every felt strictly below `2^248`).
-- Plaintext fixed size: 254 bytes (`version`, `note_type`, `asset`, `receiver`, `rho`, `amount`, 140 B zero padding).
+- Plaintext fixed size: 254 bytes (`version`, `note_type`, `asset`, `receiver`, `rho`, `amount`, 140 B extension region that version 1 ignores).
 """
 from __future__ import annotations
 
@@ -43,6 +43,9 @@ PAYLOAD_LENGTH = felt_count_for_bytes(NOTE_BYTES)  # 10 felts (10 * 31 = 310)
 
 NOTE_PLAINTEXT_BODY_LEN = 114  # 1 + 1 + 32 + 32 + 32 + 16
 NOTE_PLAINTEXT_PAD_LEN = NOTE_PLAINTEXT_BYTES - NOTE_PLAINTEXT_BODY_LEN  # 140 bytes
+# The extension region (bytes 114..254). Version 1 senders write zeros there. Version 1 decoders
+# accept any bytes there and ignore them, so a later memo field reaches older wallets.
+NOTE_EXTENSION_LEN = NOTE_PLAINTEXT_PAD_LEN
 
 # Domain labels (prefix-free, under "templar/" and terminated by 0x00).
 NOTE_TAG_LABEL = b"templar/note-tag/v1\x00"  # 20 bytes
@@ -81,8 +84,11 @@ class NotePlaintext:
     receiver: bytes
     rho: bytes
     amount: int
+    # Opaque to version 1. Carried through decoding and re-encoding, never interpreted.
+    extension: bytes = bytes(NOTE_EXTENSION_LEN)
 
     def __post_init__(self) -> None:
+        check_bytes(self.extension, NOTE_EXTENSION_LEN, "extension")
         if self.note_type not in (NOTE_TYPE_ORDINARY, NOTE_TYPE_OPEN_DESTINATION):
             raise ValueError(f"unsupported note_type: {self.note_type:#x}")
         check_address_felt(self.asset, "asset")
@@ -102,7 +108,7 @@ class NotePlaintext:
             + self.receiver
             + self.rho
             + u128_be(self.amount)
-            + bytes(NOTE_PLAINTEXT_PAD_LEN)
+            + self.extension
         )
 
     @classmethod
@@ -114,8 +120,6 @@ class NotePlaintext:
         note_type = raw[1]
         if note_type not in (NOTE_TYPE_ORDINARY, NOTE_TYPE_OPEN_DESTINATION):
             raise ValueError(f"unsupported note_type: {note_type:#x}")
-        if raw[NOTE_PLAINTEXT_BODY_LEN:] != bytes(NOTE_PLAINTEXT_PAD_LEN):
-            raise ValueError("plaintext trailing padding must be all zero")
         asset = int.from_bytes(raw[2:34], "big")
         receiver = raw[34:66]
         rho = raw[66:98]
@@ -126,6 +130,7 @@ class NotePlaintext:
             receiver=receiver,
             rho=rho,
             amount=amount,
+            extension=raw[NOTE_PLAINTEXT_BODY_LEN:],
         )
 
     def inner(self) -> bytes:

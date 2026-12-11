@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from . import blake, encoding, hqc, kem, keys, notes, recovery, viewing, xwing
+from . import blake, encoding, hqc, kem, keys, notes, poseidon, recovery, viewing, xwing
 
 SPEC_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_VECTORS_PATH = SPEC_DIR / "vectors.json"
@@ -243,6 +243,22 @@ def generate_vectors() -> dict[str, Any]:
         ((cm_n0_dup, enc_n0_dup.to_felts()), (dummy_out.commitment, dummy_out.encrypted.to_felts())),
         [(1, TOKEN_USDC, open_settled_amount, open_inner2, enc_open2.to_felts())],
     )
+
+    # Leaf 6: an ERC721 deposit to Alice (change ctr 3), so the asset accumulator is covered.
+    nft_contract = 0x0777777777777777777777777777777777777777777777777777777777777777
+    nft_id = (0x2A, 0)
+    nft_asset = poseidon.asset_id(721, nft_contract, nft_id)
+    pt_nft = notes.make_ordinary_plaintext(nft_asset, alice.receiver, bytes.fromhex("73" * 32), 1)
+    enc_nft = notes.encrypt_note(
+        alice.k_change_enc,
+        alice.k_change_tag,
+        SN_SEPOLIA,
+        POOL_SEPOLIA,
+        3,
+        pt_nft,
+        nonce=bytes.fromhex("74" * 24),
+    )
+    sim.deposit_erc721(nft_contract, nft_id, pt_nft.inner(), enc_nft.to_felts())
 
     snap = sim.snapshot()
     alice_rec = recovery.recover_wallet(ROOT_ALICE, snap)

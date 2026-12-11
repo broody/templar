@@ -144,7 +144,6 @@ class SimulatedPool:
         self._tree = BlakeMerkleTree()
         self._registry: dict[int, kem.RegistryEntry] = {}
         self._registry_commitments: dict[int, int] = {}
-        self._registered_receivers: dict[bytes, int] = {}
         self._contacts: list[ContactPublishedEvent] = []
         self._notes: list[NotePublishedEvent] = []
         self._nullifiers: set[bytes] = set()
@@ -165,17 +164,14 @@ class SimulatedPool:
         receiver_felts: list[int] | tuple[int, ...],
         pk_kem_felts: list[int] | tuple[int, ...],
     ) -> int:
-        """Write-once registration keyed by `caller`, enforcing unique `receiver` (L2)."""
+        """Write-once registration keyed by `caller`. A `receiver` may appear under several addresses."""
         addr = check_address_felt(caller, "caller")
         if addr in self._registry:
             raise ValueError("registry entry already exists (write-once)")
         entry = kem.RegistryEntry.from_felts(receiver_felts, pk_kem_felts)
-        if entry.receiver in self._registered_receivers:
-            raise ValueError("receiver already registered under another address")
         commit = entry.commitment(addr)
         self._registry[addr] = entry
         self._registry_commitments[addr] = commit
-        self._registered_receivers[entry.receiver] = addr
         return commit
 
     def lookup_registry(self, address: int) -> kem.RegistryEntry | None:
@@ -322,7 +318,6 @@ class SimulatedPool:
             nullifier_accumulator=self._nullifier_acc,
             open_funded_accumulator=self._open_funded_acc,
             asset_accumulator=self._asset_acc,
-            registered_receivers=dict(self._registered_receivers),
         )
 
     def snapshot(self, block_number: int = 1) -> PoolSnapshot:
@@ -1223,8 +1218,8 @@ def recover_wallet(
         all_channels.extend(acct_channels)
 
         # Activity is decided from locally scanned data only (Section 2.2). Registration is not checked:
-        # reading `registered_receivers` for every scanned index would show a server all of a user's
-        # registered addresses at once (round-2 N2). A registered index is always within u + 3 anyway.
+        # reading the registry for every scanned index would show a server all of a user's registered
+        # addresses at once (round-2 N2). A registered index is always within u + 3 anyway.
         has_activity = (
             bool(acct_owned)
             or bool(acct_sent)

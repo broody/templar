@@ -39,7 +39,8 @@ anyone who stores those ciphertexts can read them once a quantum computer exists
   combined KEM public key (§5).
 - Entries are **write-once**: nobody, the account included, can overwrite one. A quantum forger
   of a Stark key could otherwise redirect payments.
-- Only recipients register. Payers don't.
+- Only recipients register. Payers don't. **Changed 2026-12-11 (ADR-0030):** every account registers
+  before it pays or receives, so a new device can skip contact records from before the user joined.
 - There are **no cloaked addresses**. To receive without revealing their main account, a user
   registers a second account.
 - A payer looks up one entry directly over OHTTP, once, when they open the contact (§4).

@@ -1309,10 +1309,23 @@ def test_note_plaintext_roundtrip_and_rejections() -> None:
         b[1] = bad_type
         expect_error(lambda x=bytes(b): notes.NotePlaintext.from_bytes(x), f"note_type {bad_type:#x}")
 
-    for pad_off in (114, 180, 253):
+    # Decided 2026-12-11 (ADR-0030): version 1 accepts and ignores the 140-byte extension region,
+    # so a later memo reaches older wallets. The note's meaning and commitment don't change.
+    for ext_off in (114, 180, 253):
         b = bytearray(raw_ord)
-        b[pad_off] = 0x01
-        expect_error(lambda x=bytes(b): notes.NotePlaintext.from_bytes(x), f"nonzero pad at {pad_off}")
+        b[ext_off] = 0x01
+        got = notes.NotePlaintext.from_bytes(bytes(b))
+        assert got.to_bytes() == bytes(b)
+        assert (got.asset, got.receiver, got.rho, got.amount) == (
+            pt_ord.asset, pt_ord.receiver, pt_ord.rho, pt_ord.amount
+        )
+        assert got.commitment(SN_SEPOLIA, SAMPLE_POOL) == pt_ord.commitment(SN_SEPOLIA, SAMPLE_POOL)
+    expect_error(
+        lambda: notes.NotePlaintext(
+            pt_ord.note_type, pt_ord.asset, pt_ord.receiver, pt_ord.rho, pt_ord.amount, bytes(139)
+        ),
+        "extension of 139 bytes",
+    )
 
     # Zero asset, asset >= 2^251, zero receiver, zero rho.
     b = bytearray(raw_ord)
@@ -1385,13 +1398,23 @@ def test_note_aead_roundtrip_and_negative_cases() -> None:
             f"tamper at offset {offset} accepted"
         )
 
-    # Negative: hostile inner plaintext validly authenticated under k_enc (nonzero padding / reserved type).
-    bad_pt = bytearray(pt.to_bytes())
-    bad_pt[150] = 0xFF
+    # Negative: hostile inner plaintext validly authenticated under k_enc, with a reserved note type.
     bad_ad = notes.note_aad(SN_SEPOLIA, SAMPLE_POOL, 0, enc.tag)
+    bad_pt = bytearray(pt.to_bytes())
+    bad_pt[1] = notes.NOTE_TYPE_POLICY_RESERVED
     hostile_ct = aead.encrypt(opened.k_enc, nonce, bytes(bad_pt), bad_ad)
     hostile_enc = notes.EncryptedNote(tag=enc.tag, nonce=nonce, aead_ct=hostile_ct)
     assert notes.decrypt_note(detected.k_enc, SN_SEPOLIA, SAMPLE_POOL, 0, hostile_enc) is None
+
+    # Positive: authenticated bytes in the extension region decrypt and keep the note's meaning
+    # (ADR-0030: version 1 accepts and ignores them).
+    ext_pt = bytearray(pt.to_bytes())
+    ext_pt[150] = 0xFF
+    ext_ct = aead.encrypt(opened.k_enc, nonce, bytes(ext_pt), bad_ad)
+    ext_enc = notes.EncryptedNote(tag=enc.tag, nonce=nonce, aead_ct=ext_ct)
+    got = notes.decrypt_note(detected.k_enc, SN_SEPOLIA, SAMPLE_POOL, 0, ext_enc)
+    assert got is not None
+    assert got.commitment(SN_SEPOLIA, SAMPLE_POOL) == pt.commitment(SN_SEPOLIA, SAMPLE_POOL)
 
     # Negative: malformed felt counts and word bounds.
     expect_error(lambda: notes.EncryptedNote.from_felts(words[:-1]), "9 felts")
@@ -1820,7 +1843,7 @@ def test_account_gap_limit_recovery() -> None:
     assert res.unspent_balances() == {SAMPLE_TOKEN: 400}
 
     # Round-2 N2: registration alone is NOT activity, and recovery makes no per-index registry reads.
-    # (A burst of `registered_receivers` reads across indexes would link the user's addresses.)
+    # (A burst of registry reads across indexes would link the user's addresses.)
     acct4 = w.account(SN_SEPOLIA, SAMPLE_POOL, 4)
     addr_acct4 = 0x0444444444444444444444444444444444444444444444444444444444444444
     recv_f4, pk_f4, _ = kem.prepare_registration_calldata(acct4, addr_acct4)
@@ -1828,23 +1851,19 @@ def test_account_gap_limit_recovery() -> None:
 
     reads: list[str] = []
     src_cls = kem.AuthenticatedCommitmentSource
-    orig_recv, orig_comm = src_cls.registered_address_for_receiver, src_cls.registry_commitment_for
-
-    def count_recv(self, receiver):  # noqa: ANN001
-        reads.append("registered_receivers")
-        return orig_recv(self, receiver)
+    orig_comm = src_cls.registry_commitment_for
 
     def count_comm(self, address):  # noqa: ANN001
         reads.append("registry_commitments")
         return orig_comm(self, address)
 
-    src_cls.registered_address_for_receiver, src_cls.registry_commitment_for = count_recv, count_comm
+    src_cls.registry_commitment_for = count_comm
     try:
         res_reg = recovery.recover_wallet(ROOT_A, pool.snapshot())
         live = recovery.LiveWalletScanner(ROOT_A, SN_SEPOLIA, SAMPLE_POOL)
         live_res = live.sync(pool.snapshot())
     finally:
-        src_cls.registered_address_for_receiver, src_cls.registry_commitment_for = orig_recv, orig_comm
+        src_cls.registry_commitment_for = orig_comm
     assert reads == [], f"recovery read registry slots: {reads}"
     assert res_reg.completeness.complete is True
     assert res_reg.highest_used_account == 3  # registration of acct 4 does not raise the window
@@ -2805,8 +2824,8 @@ def test_completeness_event_accumulators() -> None:
     assert res_ba.completeness.auth_context_mismatch is True
 
 
-def test_registry_write_once_and_identity_uniqueness() -> None:
-    """Verify write-once rule, L2 unique-receiver enforcement, and pre-registration self-validation."""
+def test_registry_write_once_and_copies() -> None:
+    """Verify the write-once rule, that copied entries change nothing, and pre-registration self-validation."""
     w_a = keys.WalletRoot(ROOT_A)
     acct0 = w_a.account(SN_SEPOLIA, SAMPLE_POOL, 0)
     acct1 = w_a.account(SN_SEPOLIA, SAMPLE_POOL, 1)
@@ -2818,7 +2837,7 @@ def test_registry_write_once_and_identity_uniqueness() -> None:
     recv0, pk0, commit0 = kem.prepare_registration_calldata(acct0, SAMPLE_ADDR_A)
     assert len(recv0) == 2 and len(pk0) == kem.REGISTRY_PK_FELTS == 112 and commit0 != 0
     assert pool.register(SAMPLE_ADDR_A, recv0, pk0) == commit0
-    assert pool.authenticated_state().registered_address_for_receiver(acct0.receiver) == SAMPLE_ADDR_A
+    assert pool.authenticated_state().registry_commitment_for(SAMPLE_ADDR_A) == commit0
 
     # Write-once rule: same address cannot overwrite with the same entry OR a different entry.
     expect_error(
@@ -2831,15 +2850,13 @@ def test_registry_write_once_and_identity_uniqueness() -> None:
         "write-once overwrite with different entry",
     )
 
-    # L2: Same receiver cannot be registered under a second Starknet address (even with different KEM keys!).
-    expect_error(
-        lambda: pool.register(SAMPLE_ADDR_B, recv0, pk0),
-        "duplicate receiver under second address (same keys)",
-    )
-    expect_error(
-        lambda: pool.register(SAMPLE_ADDR_B, recv0, bob_pk),
-        "duplicate receiver under second address (different keys)",
-    )
+    # Decided 2026-12-11 (ADR-0030): the pool no longer refuses a `receiver` registered elsewhere, so
+    # nobody can squat one. Anyone may copy a public entry to their own address. The copy gets its
+    # own address-bound commitment, and the original entry is unchanged.
+    copy_commit = pool.register(SAMPLE_ADDR_B, recv0, pk0)
+    assert copy_commit != commit0
+    assert pool.authenticated_state().registry_commitment_for(SAMPLE_ADDR_A) == commit0
+    assert pool.lookup_registry(SAMPLE_ADDR_A) == pool.lookup_registry(SAMPLE_ADDR_B)
 
     # Distinct account_index (acct1) produces a distinct receiver and registers cleanly under a second address.
     addr_a2 = 0x0511111111111111111111111111111111111111111111111111111111111111
@@ -3008,7 +3025,6 @@ def test_asset_registration_validation() -> None:
         nullifier_accumulator=snap.auth.nullifier_accumulator,
         open_funded_accumulator=snap.auth.open_funded_accumulator,
         asset_accumulator=bad_asset_acc,
-        registered_receivers=dict(snap.auth.registered_receivers),
     )
     snap_bad_reg = recovery.PoolSnapshot(
         **{**snap.__dict__, "asset_events": bad_events, "auth": auth_with_bad_reg}
@@ -3046,6 +3062,7 @@ def test_vectors_match_checked_in_file() -> None:
     assert int(data["recovery_snapshot"]["note_accumulator"], 16) != 0
     assert int(data["recovery_snapshot"]["nullifier_accumulator"], 16) != 0
     assert int(data["recovery_snapshot"]["open_funded_accumulator"], 16) != 0
+    assert int(data["recovery_snapshot"]["asset_accumulator"], 16) != 0
     assert len(data["registry_entry"]["pk_kem_felts"]) == kem.REGISTRY_PK_FELTS == 112
     assert len(data["contact_record"]["record_felts"]) == kem.CONTACT_RECORD_FELTS == 184
     assert len(data["notes"]["contact_ordinary"]["felts"]) == notes.PAYLOAD_LENGTH == 10
@@ -3075,7 +3092,7 @@ TESTS: list[tuple[str, Callable[[], None]]] = [
     ("hqc_parity_anonymity", test_hqc_parity_anonymity),
     ("registry_entry_roundtrips_and_rejections", test_registry_entry_roundtrips_and_rejections),
     ("registry_entry_authentication", test_registry_entry_authentication),
-    ("registry_write_once_and_identity_uniqueness", test_registry_write_once_and_identity_uniqueness),
+    ("registry_write_once_and_copies", test_registry_write_once_and_copies),
     ("combiner_properties", test_combiner_properties),
     ("contact_record_roundtrip_and_recovery", test_contact_record_roundtrip_and_recovery),
     ("contact_record_negative_cases", test_contact_record_negative_cases),

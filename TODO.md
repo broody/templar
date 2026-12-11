@@ -36,25 +36,28 @@ Templar post-quantum secure (PQS).
   - The KEM is X-Wing (ML-KEM-768 + X25519) and HQC-1 v5.1.0, joined by a SHA3-256 combiner. A
     contact stays confidential if any one of the three holds. Hiding who a contact is for needs
     both ML-KEM and HQC to hold.
-  - Recipients register once in the pool under their plain `0x…` address. The entry is 3,489 bytes
+  - Every account registers once in the pool under its plain `0x…` address, payers included
+    (decided 2026-12-11). The entry is 3,489 bytes
     (114 felts). Payers check it against a storage proof of its Poseidon commitment, so an RPC
-    can't swap in its own key. Starknet's storage tries use Pedersen, so that check holds against
-    classical attackers only.
+    can't swap in its own key. Starknet's storage tries use Pedersen, so against a quantum
+    attacker the proven value itself must come from two providers.
+  - Decided 2026-12-11: the pool doesn't refuse a `receiver` registered elsewhere, so nobody can
+    squat one. Wallets never register one account index under two addresses.
   - A contact record is 5,681 bytes (184 felts), paid once per payer–recipient pair. It also seals
     the payer's own recovery data, so the payer's new device recovers its contacts without
     registry lookups.
   - A note is 310 bytes (10 felts), the same felt count as today. Decided 2026-12-11: 10 felts
     rather than 8, so a policy note's 206-byte backup fits with 48 bytes spare, and ordinary notes
-    keep 140 bytes for later fields such as a memo. The size can't change once the pool is
-    deployed.
+    keep a 140-byte extension region, which version 1 wallets accept and ignore. The size can't
+    change once the pool is deployed.
   - A note's tag is an HMAC of a per-contact counter. Devices reserve counters, so spends in
     flight never repeat a tag.
   - There are no cloaked addresses. To receive without revealing their main address, a user
-    registers a second account. How that account gets funded without a public link is still open
-    (A4).
+    registers a second account, funded by a Templar withdrawal (ADR-0030 decision 3).
 - [x] **A2. The wallet formats spec.** Done with A1, in the same spec.
-  - Every key comes from the wallet's root secret, `HKDF(root, "templar/seed/v1/…")`. All devices
-    share the keys with no export. Ledger has a two-phase fallback proposal.
+  - Every key comes from the wallet's root secret, by HKDF under the labels in the spec's §2.10.
+    All devices share the keys with no export. Outis seeds are 16 bytes, which is NIST level 1.
+    Ledger accounts use only the SLIP-0021 derivation (D5).
   - The spec defines the spend keys, change keys, the sticky dummy, the incoming viewing key
     (162 bytes) and the full viewing key (226 bytes).
   - A fresh device rebuilds contacts, counters and notes from the chain. Five running
@@ -63,16 +66,16 @@ Templar post-quantum secure (PQS).
     Low fixes were not reviewed again.
   - The reference matches the official X-Wing vectors and all 100 HQC-1 known-answer tests. Its
     ML-KEM-768 also matched OpenSSL 3.5 on random keys.
-- [ ] **A3. The pool V4 spec.** Drafted 2026-12-11 in [docs/pool-v4-spec.md](docs/pool-v4-spec.md),
-  not reviewed yet. It describes Pool V4 as built in `bench/b2s` and adds what the wallet formats
-  spec requires of the pool:
-  - `register(receiver, pk_kem)`, write-once and caller-only, with the `registry_commitments` and
-    `registered_receivers` maps (§3.4);
-  - `publish_contact(record)` with 184 felts, a contiguous `contact_index` and `contact_count`
-    (§5);
-  - the 310-byte delivery digest (§6.1). `PAYLOAD_LENGTH` stays 10, but the digest's byte length
-    changes from 304 to 310, and the last word's bound from `2^200` to `2^248`;
-  - the five running accumulators, readable by storage proof (§7.1).
+- [ ] **A3. The pool V4 spec,** [docs/pool-v4-spec.md](docs/pool-v4-spec.md), revision 3 after the
+  2026-12-11 review and its delta check. It describes Pool V4 and its routing adapter as built in `bench/b2s`, and adds
+  what the wallet formats spec requires of the pool:
+  - `register(receiver, pk_kem)`, write-once and caller-only, recording the contact count at
+    registration;
+  - `publish_contact(record)` with 184 felts, a contiguous `contact_index` and `contact_count`;
+  - the 310-byte delivery digest. `PAYLOAD_LENGTH` stays 10, but the digest's byte length changes
+    from 304 to 310, and the last word's bound from `2^200` to `2^248`;
+  - the five running accumulators, a count for each stream, and a checkpoint every 1,024 events,
+    all readable by storage proof.
 
   The pool owner, which can swap the verifier, must be an all-SLH-DSA account (owner and guardian,
   OutisAccount 0.6.0). So must the deposit list provider (ADR-0028), if it's built.
@@ -84,18 +87,29 @@ Templar post-quantum secure (PQS).
   - The tag window and counter limits stay at 64, 16 and 48.
   - A second receiving account is funded by a Templar withdrawal, never from the main account.
 
-  Next is a Math Reviewer and protocol review of A3 and A4 together. A3 and A4 stay unchecked
-  until it's done.
+  A Math Reviewer and a protocol reviewer reviewed A3 and A4 on 2026-12-11. Both gave CONDITIONAL
+  GO with no Critical or High finding ([record](docs/reviews/pool-v4-adr-0030-review.md)). The
+  owner decided four questions that day: no pool-enforced `receiver` uniqueness, checkpoints
+  rather than a contact fee, documenting the 16-byte Outis seed as level 1, and an extension
+  region that version 1 accepts and ignores. Revision 2 of both documents applied them and the
+  other fixes. The delta check of revision 2 gave CONDITIONAL GO from both reviewers, and the
+  owner then decided that payers register too. Revision 3 applies both. A3 and A4 stay unchecked
+  until the owner accepts them.
 
 ### B. Contracts (`bench/b2s`)
 
 - [ ] **B1. Pool V4: the A3 changes.** The note length, the registry, the contact-record entry
-  point and the accumulators.
+  point, the accumulators, counts and checkpoints, and the event changes (pool V4 spec §11). The
+  Python reference also has to model checkpoints and the late start of the contact stream, for
+  the differential test (§12).
 - [ ] **B2. Port policy notes (P1).** A P1 statement in Cairo, `apply_policy_spend` in pool V4, the
-  escrow, the tests and a Math Reviewer pass. P1 also has to add two things to the wallet formats:
+  escrow, the tests and a Math Reviewer pass. P1 also has to add these to the wallet formats
+  (formats spec §10.9, question 3):
   - The standard refund note needs a nonce and tag derived from the policy nonce. The refund
     outcome commits to that note's ciphertext, so the wallet must rebuild it byte for byte from
     the seed.
+  - Those tags need their own HMAC label, so they never equal a change channel's counter tags.
+  - The refund's associated data contains a counter, which P1 must fix for refunds.
   - Outcome notes need tags that don't hold contact counter reservations. An outcome may settle
     months later, or never.
   **Done when:** P1 settles through pool V4 from deposit to refund in tests, and the review has no
@@ -116,9 +130,19 @@ Templar post-quantum secure (PQS).
   - Root-derived keys (A2), and Blake2s notes, tree and scanning.
   - Contacts (A1): registering, opening contacts ahead of payments through the relayer, reserving
     per-contact counters, and rebuilding them on a new device.
+  - Register every account before it pays or receives, index 0 first and indexes in increasing
+    order, and before exporting any viewing key. A new device then starts the contact stream at
+    index 0's registration, reading those values once over OHTTP.
+  - Derive each account index's address from the root alone, and check the registry for it before
+    registering a new index.
+  - To attribute a viewing key to an address, require a signature by that account.
+  - Sign `register` only for a call the wallet built from its own root. Session-key policies
+    exclude `register`.
+  - At every sync, read the pool's and the routing adapter's pending proposals and any pending
+    owner, and warn the user.
   - Registering new users right away, from Outis's hybrid accounts.
-  - A warning to payers when a Stark-only recipient hasn't registered, since a future quantum
-    forger of its key could register first.
+  - Show payers when a recipient's account has only a Stark signer, since a future quantum forger
+    of its key could have registered first.
   - Constant-time ML-KEM, X25519, HQC and AEAD libraries. The Python reference is not
     constant-time.
   - Witness building for `R0Statement`, local proving (C1) and the pool V4 interface.
@@ -126,21 +150,23 @@ Templar post-quantum secure (PQS).
     requires.
   - Templar keys come from the software root (`outis/seed/v1`), never from Outis's Ledger root
     (`outis/ledger/root/v1`), which comes from a signature.
-  - The second-account flow: compute the address, fund it with a Templar withdrawal, then deploy
-    and register.
+  - The second-account flow: compute the address, fund it with a Templar withdrawal (swapping
+    into STRK inside the pool first if needed), then deploy and register. The account shares no
+    signer, guardian, session key or recovery setting with the main account.
 - [ ] **D2. Post-quantum transport.** X-Wing HPKE for OHTTP. Prefer RPC and relayer endpoints that
   offer hybrid TLS (`X25519MLKEM768`).
 - [ ] **D3. Rework the relayer.** It takes proved transactions straight from wallets, with no
   prover server handoff. Its account stays on a Stark key with a small balance: a forged relayer
   can't steal notes, and an SLH-DSA guardian would add about 29M L2 gas to every spend. Decide
-  what happens to the paid service (Templar Pass).
+  what happens to the Templar Pass. The relayer is paid by blind tickets, for spends and for the
+  contact records it now also submits, so free records can't drain it.
 - [ ] **D4. Depositors are not restricted.** Any account can deposit, including Stark-only ones.
   Outis makes a hybrid account its default for Templar users: a Stark owner, an SLH-DSA guardian,
   `GuardianWins` and SLH-DSA session keys. That's a wallet default, not a pool rule.
 
 - [ ] **D5. Ledger.** Get a user-confirmed SLIP-0021 derivation (path `m/"templar"/"v1"`) into
   Ledger's Starknet app, or ship a Templar Ledger app (wallet formats spec §2.11). Until then, a
-  Ledger account can deposit and receive withdrawals, but can't hold Templar keys or register.
+  Ledger address can't receive private payments. It can deposit and receive withdrawals.
 
 ### E. Deploy
 

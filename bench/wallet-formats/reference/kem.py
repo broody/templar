@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable
 
 from . import aead, hqc, keys, poseidon, xwing
@@ -121,7 +121,6 @@ class AuthenticatedCommitmentSource:
     nullifier_accumulator: int = 0
     open_funded_accumulator: int = 0
     asset_accumulator: int = 0
-    registered_receivers: dict[bytes, int] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         check_address_felt(self.chain, "chain")
@@ -140,19 +139,12 @@ class AuthenticatedCommitmentSource:
             c = check_felt(commit, "registry_commitments.value")
             if c == 0:
                 raise ValueError("stored registry commitment must be nonzero")
-        for recv, addr in self.registered_receivers.items():
-            check_nonzero_bytes(recv, 32, "registered_receivers.key")
-            check_address_felt(addr, "registered_receivers.value")
 
     def registry_commitment_for(self, address: int) -> int | None:
         """Return the storage-proven `registry_commitments[address]` felt, or `None` if zero."""
         addr = check_address_felt(address, "address")
         return self.registry_commitments.get(addr)
 
-    def registered_address_for_receiver(self, receiver: bytes) -> int | None:
-        """Return the storage-proven `registered_receivers[receiver]` address, or `None` if zero."""
-        recv = check_nonzero_bytes(receiver, 32, "receiver")
-        return self.registered_receivers.get(recv)
 
 
 def verify_authenticated_registry_entry(

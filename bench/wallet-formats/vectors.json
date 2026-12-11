@@ -586,19 +586,20 @@
     "bob_mainnet_fvk": "templarfvk13ec2xarksq7ez0u7lcqyqt7llr02yut3qj72vnjy8yaj7hkvn7dqw4wjp444tnnwt07kcthksn35k96l8fr54fzsjqxxyhvmr3t22xl57jk6cvfzxmq4qeydeu8xhrap89wkp2pvh46c6admt0cdkk2klfevu0wedx7tqykq9d3jgculyf6cg4m80wad7e9kwk27rc6d5knyny5lymrxnj0p9g4p8mx07azmuefdyral2z256wqqscqct9a88cfzmh293knqgtsfgcn3hz8aslds24v6mx46aah8vwxzkkmprjalexh6m9njmxk0hm547y9aw3d2drsq9fgq7rrklgl5laauhxt6cru3h7raq6yv5fk94fr03l9mjuxf5m49tqkqyqts5z"
   },
   "recovery_snapshot": {
-    "leaf_count": 6,
+    "leaf_count": 7,
     "contact_count": 1,
-    "merkle_root": "5588b2df644a9e0c734690a5cda81bda2b3e771c48a0bdc149041a65b35cc3a2",
+    "merkle_root": "2481e01593a54a4163a865b09494bb8e76e3b810ad08ae62b314733a76ef5aff",
     "contact_accumulator": "0x7ef11c3826bdbff51cd55da256d876c46fbc46c419f1d00e8962dd18c592b23",
-    "note_accumulator": "0x69ca5b7f8b23d5072e3ac5c060b33048b7dd10d0a8124b6f1be8f5931b632af",
+    "note_accumulator": "0x6c8ad4d5664bb577ce8d9b1a025a60c7c92922147ea9f530591117aa3b17709",
     "nullifier_accumulator": "0x7db611de2a9ece320c5667630ef9768e242fca9ed26e51d73957dc91fc8bdc8",
     "open_funded_accumulator": "0x6d9d136cf4d7ced500717d2423030d273c0a2fdd4e2a3d83ffbacf37a793ee1",
-    "asset_accumulator": "0x0",
+    "asset_accumulator": "0x71e6d777e23456d361505fdf05130754dec105fb8fbd8ff2e645bc36f3a3062",
     "alice_unspent_balances": {
+      "0x36f4eebc25d83f890c66bc867b6d466d7b919e503c2997a33da893c83d379f9": 1,
       "0x53c91253bc9682c04929ca02ed00b3e423f6710d2ee7e0d5ebb06f3ecf368a8": 1250
     },
     "alice_outgoing_bob_next_counter": 1,
-    "alice_change_next_counter": 3,
+    "alice_change_next_counter": 4,
     "bob_unspent_balances": {
       "0x49d36570d4e46f48e99674bd3fcc84644ddd6b96f7c741b1562b82f9e004dc7": 7500
     },
