@@ -17,46 +17,159 @@ Phase 1 is done, in [`bench/b2s`](bench/b2s/README.md).
 - A Math Reviewer found no Critical, High or Medium issues.
 - The proof is at 2¹⁸ and 2.12 GiB on the Outis prover, on a desktop.
 
-Next, roughly in order:
+The plan below removes M31 altogether, so that every feature runs on Blake2s notes, and makes
+Templar post-quantum secure (PQS).
+- Phase A, the specs, comes first for anything that touches the wallet formats or the pool's
+  delivery.
+- B2 (P1), B3 (Sierra 1.10) and C1 (device proving) don't depend on A, because the relation only
+  sees delivery digests. They can start now, in parallel with A.
+- B1 needs A3. Phase D needs A and C, phase E needs B and D, phase F comes after A and D, and
+  phase G is last.
 
-- [ ] **1. Prove on a phone and in a browser.** Run `R0Statement`'s proof with the Outis prover's
-  Android and WebAssembly builds.
-  **Done when:** peak memory and time are published for each target, with the device and browser
-  named.
-- [ ] **2. Build with Sierra 1.10.** Build `bench/b2s` with Scarb 2.22 or later, which new
-  declarations on Sepolia will need. Then rerun the suite, the compiled sizes and the OS run.
-  **Done when:** the suite passes and the Blake2s compression count stays under 3,276.
-- [ ] **3. Use the virtual OS that Sepolia's gateway accepts.** The measurements used sequencer
-  `625929ac`. Rerun on the version the gateway accepts now, and again on 0.14.5 when it lands.
-  **Done when:** every spend shape still fits 2¹⁸ on the accepted OS.
-- [ ] **4. Port policy notes (P1) to Blake2s.** This needs a P1 statement in Cairo,
-  `apply_policy_spend` in pool V4, the escrow, the tests, and a Math Reviewer pass.
+### A. Specify (no code)
+
+- [x] **A1. Post-quantum note delivery.** Done 2026-12-11, in
+  [the wallet formats spec](docs/wallet-formats-spec.md). Its reference, checks and vectors are in
+  [`bench/wallet-formats`](bench/wallet-formats/README.md).
+  - Delivery uses STRK20-style contacts. A payer opens one contact per recipient with a combined
+    KEM, and every note after that is symmetric.
+  - The KEM is X-Wing (ML-KEM-768 + X25519) and HQC-1 v5.1.0, joined by a SHA3-256 combiner. A
+    contact stays confidential if any one of the three holds. Hiding who a contact is for needs
+    both ML-KEM and HQC to hold.
+  - Recipients register once in the pool under their plain `0x…` address. The entry is 3,489 bytes
+    (114 felts). Payers check it against a storage proof of its Poseidon commitment, so an RPC
+    can't swap in its own key. Starknet's storage tries use Pedersen, so that check holds against
+    classical attackers only.
+  - A contact record is 5,681 bytes (184 felts), paid once per payer–recipient pair. It also seals
+    the payer's own recovery data, so the payer's new device recovers its contacts without
+    registry lookups.
+  - A note is 248 bytes (8 felts), down from 10. Its tag is an HMAC of a per-contact counter.
+    Devices reserve counters, so spends in flight never repeat a tag.
+  - There are no cloaked addresses. To receive without revealing their main address, a user
+    registers a second account. How that account gets funded without a public link is still open
+    (A4).
+- [x] **A2. The wallet formats spec.** Done with A1, in the same spec.
+  - Every key comes from the wallet's root secret, `HKDF(root, "templar/seed/v1/…")`. All devices
+    share the keys with no export. Ledger has a two-phase fallback proposal.
+  - The spec defines the spend keys, change keys, the sticky dummy, the incoming viewing key
+    (162 bytes) and the full viewing key (226 bytes).
+  - A fresh device rebuilds contacts, counters and notes from the chain. Five running
+    accumulators in the pool let a wallet prove that its sync is complete.
+  - A Math Reviewer reviewed it three times, and every finding is fixed. The third round's four
+    Low fixes were not reviewed again.
+  - The reference matches the official X-Wing vectors and all 100 HQC-1 known-answer tests. Its
+    ML-KEM-768 also matched OpenSSL 3.5 on random keys.
+- [ ] **A3. The pool V4 spec**, replacing `docs/pool-v3-spec.md`. It adds what the wallet formats
+  spec requires of the pool:
+  - `register(receiver, pk_kem)`, write-once and caller-only, with the `registry_commitments` and
+    `registered_receivers` maps (§3.4);
+  - `publish_contact(record)` with 184 felts, a contiguous `contact_index` and `contact_count`
+    (§5);
+  - `PAYLOAD_LENGTH = 8` and the 248-byte delivery digest (§6.1);
+  - the five running accumulators, readable by storage proof (§7.1).
+
+  The pool owner, which can swap the verifier, must be an all-SLH-DSA account (owner and guardian,
+  OutisAccount 0.6.0). So must the deposit list provider (ADR-0028), if it's built.
+- [ ] **A4. An ADR for post-quantum delivery and root-derived keys.** It settles the owner's open
+  questions in the spec's §10.9 and one wallet question. The main ones are:
+  - whether 78 spare plaintext bytes are enough for P1, or `PAYLOAD_LENGTH` should be 9 or 10;
+  - the parallel KEM layout, or nesting one ciphertext inside the other;
+  - which Ledger phase launch needs;
+  - the tag window and counter limits;
+  - how a second receiving account is deployed and registered without a public link to the main
+    one. The options are a Templar withdrawal into it, or a paymaster or the relayer sponsoring
+    it.
+
+  Then a math and protocol review of A3 and A4.
+
+### B. Contracts (`bench/b2s`)
+
+- [ ] **B1. Pool V4: the A3 changes.** The note length, the registry, the contact-record entry
+  point and the accumulators.
+- [ ] **B2. Port policy notes (P1).** A P1 statement in Cairo, `apply_policy_spend` in pool V4, the
+  escrow, the tests and a Math Reviewer pass.
   **Done when:** P1 settles through pool V4 from deposit to refund in tests, and the review has no
   open High or Medium finding.
-- [ ] **5. Port the client SDK.**
-  - New key derivations and note scanning over Blake2s.
-  - Witness building from the pool's events.
-  - Proving with the Outis prover in a worker.
-  - Submission through the relayer.
-  - The vault window can't run threaded WebAssembly while it sends
-    `Cross-Origin-Opener-Policy: unsafe-none` (ADR-0027). Choose a different origin policy or a
-    separate proving window.
-  **Done when:** the SDK proves and submits a pool V4 spend in a browser.
-- [ ] **6. Check the transaction version against the real proving path.** `R0Statement` accepts
-  only version 3. Confirm that the path the SDK uses sends exactly that.
-- [ ] **7. Deploy on Sepolia.** Deploy pool V4, the routing adapter and `R0Statement`, then
-  deposit, spend and withdraw with real small proofs through the gateway. Each on-chain step needs
-  the owner's go-ahead.
-- [ ] **8. Qualify device-side privacy.** The witness's privacy rests on StarkWare's recursion
-  blinding, as a locally proved STRK20 transaction's does. Real value stays gated on that blinding
-  being reviewed.
-- [ ] **9. Settle the open legal questions before operating anything.** Device-side proving takes
-  the prover server out of ordinary spends. The relayer, the deposit list provider (ADR-0028) and
-  the owner powers remain. Take the open questions in
-  [the research for counsel](docs/reviews/compliance-enforcement-research.md) to counsel before
-  running any of them for others or touching mainnet.
-- [ ] **10. Accept ADR-0029** once items 1–4 hold. Then update the specifications (pool V3's spec
-  becomes pool V4's) and freeze the Blake2s formats.
+- [ ] **B3. Build with Sierra 1.10 and the accepted OS.** Build with Scarb 2.22 or later. Rerun
+  the OS runs on the virtual OS that Sepolia's gateway accepts, and again on 0.14.5.
+  **Done when:** every spend shape still fits 2¹⁸ (at most 3,276 Blake2s compressions).
+
+### C. Proving on the device
+
+- [ ] **C1. The virtual OS and the Outis prover inside the wallet,** in a browser worker and on
+  Android, the way Outis proves STRK20 transactions.
+  **Done when:** `R0Statement`'s peak memory and time are published for a named phone and browser.
+
+### D. The wallet
+
+- [ ] **D1. Port the SDK into Outis.**
+  - Root-derived keys (A2), and Blake2s notes, tree and scanning.
+  - Contacts (A1): registering, opening contacts ahead of payments through the relayer, reserving
+    per-contact counters, and rebuilding them on a new device.
+  - Registering new users right away, from Outis's hybrid accounts.
+  - A warning to payers when a Stark-only recipient hasn't registered, since a future quantum
+    forger of its key could register first.
+  - Constant-time ML-KEM, X25519, HQC and AEAD libraries. The Python reference is not
+    constant-time.
+  - Witness building for `R0Statement`, local proving (C1) and the pool V4 interface.
+  - Confirm that the proving path sends exactly transaction version 3, which `R0Statement`
+    requires.
+- [ ] **D2. Post-quantum transport.** X-Wing HPKE for OHTTP. Prefer RPC and relayer endpoints that
+  offer hybrid TLS (`X25519MLKEM768`).
+- [ ] **D3. Rework the relayer.** It takes proved transactions straight from wallets, with no
+  prover server handoff. Its account stays on a Stark key with a small balance: a forged relayer
+  can't steal notes, and an SLH-DSA guardian would add about 29M L2 gas to every spend. Decide
+  what happens to the paid service (Templar Pass).
+- [ ] **D4. Depositors are not restricted.** Any account can deposit, including Stark-only ones.
+  Outis makes a hybrid account its default for Templar users: a Stark owner, an SLH-DSA guardian,
+  `GuardianWins` and SLH-DSA session keys. That's a wallet default, not a pool rule.
+
+### E. Deploy
+
+- [ ] **E1. The owner account.** OutisAccount 0.6.0 with an SLH-DSA owner and an SLH-DSA guardian.
+- [ ] **E2. Sepolia.** Deploy pool V4, the routing adapter and the R0 and P1 statements, then run
+  deposits, spends and withdrawals end to end with real small proofs through the gateway. Each
+  on-chain step needs the owner's go-ahead.
+
+### F. After post-quantum security
+
+- [ ] **F1. Compact private scan.** Faster note discovery that leaks nothing and needs no trusted
+  service, unlike STRK20's discovery service, which receives the user's viewing key.
+  - **Built on A1's contacts.** The recipient decapsulates only contact records. It then matches
+    each known contact's notes by precomputed tags, with no public-key work per note. So
+    scanning grows with contacts, not with the pool.
+  - **A compact feed:** contact records, each note's commitment and tag, and the nullifiers of
+    spent notes. Any RPC node, indexer, CDN or IPFS mirror can
+    serve it. The wallet checks it by rebuilding the root and the leaf count, so a server can
+    withhold data detectably but can't forge any.
+  - **Nothing per-note leaves the device.** Merkle paths come from the commitments, and spent
+    status from the downloaded nullifiers. A matched note's full ciphertext is fetched with the
+    whole range, in fixed-size batches padded with decoys, or later by PIR.
+  - **Scan from the account's birthday** (its deployment block), through OHTTP.
+  **Done when:** a fresh device finds all its notes without revealing which ones, and the time
+  and data a first sync takes are published for a large pool.
+
+### G. Cleanup
+
+- [ ] **G1. Remove the M31 code.** Remove `server/` (prover, OS runner, large-proof wrap),
+  `bench/m31-private-wrapper`, `bench/m31-pool`, `bench/m31-sepolia`, `packages/` and the M31
+  measurement records. Remove the old `sdk/` and relayer once D1 and D3 replace them. Move
+  `bench/b2s` to the top level. Git history keeps everything removed.
+- [ ] **G2. Docs.** Remove the M31 route from the developer guide and the zk-guide's client-proof
+  pages, and update the specifications. Accept ADR-0029 once B2, B3 and C1 hold, and freeze the
+  formats.
+
+### Before any real value
+
+- [ ] **Device-side privacy.** The witness's privacy rests on StarkWare's recursion blinding, as a
+  locally proved STRK20 transaction's does. That blinding must be reviewed.
+- [ ] **An external audit.**
+- [ ] **The open legal questions.** Device-side proving takes the prover server out of ordinary
+  spends. The relayer, the deposit list provider and the owner powers remain. Take the open
+  questions in [the research for counsel](docs/reviews/compliance-enforcement-research.md) to
+  counsel before running any of them for others or touching mainnet.
+- [ ] **Not ours to fix.** Starknet's proof soundness margin (FRI) and the chain's own signatures
+  (the sequencer's ECDSA, Ethereum's BLS and KZG) are below Templar.
 
 ## Earlier priorities: the M31 track (to 2026-09-27)
 

@@ -1,0 +1,3179 @@
+             Hamming Quasi-Cyclic (HQC)
+
+                            Version 5.1 (2026/11/09)
+
+
+
+Submitters (by joining date then alphabetical order):
+  • Philippe Gaborit (University of Limoges, FR)
+  • Carlos Aguilar-Melchor (SandboxAQ, USA)
+  • Nicolas Aragon (Naquidis Center, FR)
+  • Slim Bettaieb (Technology Innovation Institute, UAE)
+  • Loïc Bidoux (Technology Innovation Institute, UAE)
+  • Olivier Blazy (Ecole Polytechnique, FR)
+  • Jean-Christophe Deneuville (ENAC, University of Toulouse, FR)
+  • Edoardo Persichetti (Florida Atlantic University, USA)
+  • Gilles Zémor (IMB, University of Bordeaux, FR)
+  • Jurjen Bos (Worldline, NL)
+  • Arnaud Dion (ISAE-SUPAERO, University of Toulouse, FR)
+  • Jérôme Lacan (ISAE-SUPAERO, University of Toulouse, FR)
+  • Jean-Marc Robert (University of Toulon, FR)
+  • Pascal Véron (University of Toulon, FR)
+  • Paulo L. Barreto (University of Washington Tacoma, USA)
+  • Santosh Ghosh (Intel, USA)
+  • Shay Gueron (University of Haifa, Israel and Meta, USA)
+  • Tim Güneysu (Ruhr-Universität Bochum, DE and DFKI, DE)
+  • Rafael Misoczki (Meta, USA)
+  • Jan Richter-Brockmann (Ruhr-Universität Bochum, DE)
+  • Nicolas Sendrier (INRIA, FR)
+  • Jean-Pierre Tillich (INRIA, FR)
+  • Valentin Vasseur (Thales, FR)
+
+
+Contact: team@pqc-hqc.org
+Changelog
+Hereafter, we list the main modifications made to HQC design. Modifications related to
+implementations are provided with the source code (available at https://pqc-hqc.org).
+
+                                     Post-Selection
+
+Version 5.1 (2026/10/12) and (2026/11/09)
+
+
+   • We have refactored this document to improve its readability, notably by adding de-
+     tailed figures describing the sampling, encoding and decoding algorithms.
+
+   • We have improved our DFR analysis (Section 6.1) providing a more precise evaluation
+     of the DFR following [11, 35, 2]. We have also updated our parameters increasing
+     ω by 1 for HQC-1, HQC-3 and HQC-5, and ωr by 1 for HQC-1 and HQC-5. This
+     parameter update leverages the new DFR analysis to increase the scheme’s security
+     and compensates the minor technical cryptanalysis improvements from [14].
+
+   • We have updated HQC-PKE and HQC-KEM to use the compressed dkKEM format
+     dkKEM = (seedKEM ) as the default format for dkKEM . This introduces a performance
+     overhead in HQC-KEM.Decaps which can be mitigated by caching expanded keys.
+
+   • We have updated the irreducible polynomial used to compute arithmetic over F28 to
+     p(x) = x8 + x4 + x3 + x + 1.
+
+
+
+Version 5.0 (2025/08/22)
+
+   • We have refactored this document to improve its readability, notably by adding de-
+     tailed figures describing HQC-PKE and HQC-KEM and fixing several typographical
+     errors.
+
+   • We have updated the Fujisaki-Okamoto used to construct HQC-KEM from HQC-PKE
+     by fixing the rejection of the scheme [39], using the salted SFO̸⊥
+                                                                      m transform instead of
+     the FO one [22] and adding (ekKEM , salt) within K and θ derivation.
+            ̸⊥
+
+
+   • We have updated HQC keypair format by adding seedKEM in the decapsulation key
+     dkKEM so that the keypair can be easily checked if it is received from a third party
+     and removing x from dkKEM as it is not used in HQC-KEM.Decaps. In addition, an
+     alternative compressed format dkKEM = (seedKEM ) has been included.
+
+
+
+
+                                             2
+  • We have updated fixed weight vectors sampling in HQC-PKE.Keygen by using a
+    sampler that outputs uniformly distributed vectors but relies on rejection sampling
+    (SampleFixedWeightVect$ ) instead of a sampler that doesn’t rely on rejection sampling
+    but outputs a slightly biased distribution (SampleFixedWeightVect).
+
+  • We have made several minor modifications to align HQC specifications with design
+    choices made in FIPS-203 such as computing (seedPKE.dk , seedPKE.ek ) using SHA3-512
+    instead of SHAKE256, absorbing all the bytes of ekKEM in the computation of (K, θ)
+    and reducing the sizes of K and θ from 40 to 32 bytes.
+
+  • Paulo L. Barreto, Santosh Ghosh, Shay Gueron, Tim Güneysu, Rafael Misoczki, Jan
+    Richter-Brockmann, Nicolas Sendrier, Jean-Pierre Tillich, and Valentin Vasseur have
+    joined the HQC team.
+
+
+                                       Round 4
+
+Version 4.3 (2024/10/30)
+
+  • We have modified the order of variable sampling in both key generation and encryp-
+    tion, as this results in performance gains in hardware implementation as suggested
+    by [3].
+
+  • We have updated the countermeasure against multi-target attacks by including only
+    the first 32 bytes of the public key instead of the entire public key.
+
+
+Version 4.1 (2023/04/30)
+
+  • We have updated the Fujisaki-Okamoto used to construct HQC-KEM from HQC-PKE
+    by considering the FO̸⊥ transform with implicit rejection for the scheme.
+
+  • We have provided an analysis showing that sampling small weight vectors non-uniformly,
+    yet close to uniform, has a negligible effect on HQC security following [41].
+
+
+Version 4.0 (2022/10/01)
+
+  • We have updated the computation of the randomness θ used in HQC-PKE.Encrypt to
+    include a salt and ekKEM as a countermeasure to multi-ciphertext attacks [37].
+
+  • We have updated constant-weight words sampling using the technique from [41] as a
+    countermeasure to the timing attack from [24].
+
+
+
+                                           3
+                                         Round 3
+
+
+Version 3.0 (2020/10/01)
+
+  • We have removed the HQC variant using the BCH-Repetition decoder as the newly
+    introduced RMRS decoder is strictly better.
+  • We have updated the sizes of the decoded messages for the concatenated RMRS code
+    to the targeted security levels (i.e. 128 and 192 instead of 256) for levels 1 and 3, which
+    improves the decoding capacity of the RMRS code and improves our parameters.
+  • We have improved the theoretical lower bound for the Reed-Muller decoder, which
+    permits us to lower our theoretical bound for the DFR and improve our parameters.
+  • Jérôme Lacan and Arnaud Dion have joined the HQC team.
+
+
+                                         Round 2
+
+Version 2.3 (2020/05/04)
+
+  • We have provided a more precise analysis of the modelization of the error distribution
+    which allows to lower the DFR of HQC and decrease the sizes of its public keys.
+  • We have introduced a new decoding algorithm based on Reed-Muller and Reed-
+    Solomon codes which permits to decrease the sizes of public keys. A new set of
+    parameters denoted HQC-RMRS has been provided.
+  • We have removed parameter sets providing a DFR lower than the security parameter,
+    thus we now only consider parameters with a DFR corresponding to the security level.
+  • Jean-Marc Robert and Pascal Véron have joined the HQC team.
+
+
+Version 2.0 (2019/04/10)
+
+  • We have introduced the DQCSD problems with parity as a countermeasure to dis-
+    tinguishers from parity. In addition, we are using tensor product code of length n1 n2
+    while working with vectors of size n with n the primitive prime immediately greater
+    than n1 n2 to avoid algebraic attacks. The proof has been updated to take into account
+    the DQCSD problem with parity along with the ℓ = n − n1 n′2 truncated bits.
+  • We have removed parameter sets providing a DFR higher than 2−128 .
+  • Jurjen Bos has joined the HQC team.
+
+
+                                              4
+Contents
+1 Introduction                                                                                6
+
+2 Preliminaries                                                                             6
+  2.1 Notations . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 6
+  2.2 Coding theory . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 10
+  2.3 Security assumptions . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 11
+  2.4 Security definitions . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 13
+
+3 Specifications                                                                             15
+  3.1 XOF and Hash functions . . . . . . . . . . . . . . . . . . . . . . . . . . . . .       15
+  3.2 Auxiliary algorithms . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .     15
+  3.3 Vector sampling . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    16
+  3.4 Vector multiplication . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    20
+  3.5 Concatenated Reed-Muller and Reed-Solomon codes . . . . . . . . . . . . . .            23
+  3.6 HQC-PKE . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .      38
+  3.7 HQC-KEM . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .      41
+
+4 Parameters and Sizes                                                                   44
+  4.1 Parameter sets . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 44
+  4.2 Ciphertext and key sizes . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 44
+
+5 Performance Analysis                                                                       45
+  5.1 Reference implementation . . . . . . . . . . . . . . . . . . . . . . . . . . . .       45
+  5.2 Optimized implementation . . . . . . . . . . . . . . . . . . . . . . . . . . . .       45
+  5.3 Known Answer Test values . . . . . . . . . . . . . . . . . . . . . . . . . . . .       46
+
+6 Security Analysis                                                                          46
+  6.1 Decoding Failure Rate analysis . . . . . . . . . . . . . . . . . . . . . . . . .       46
+  6.2 Security proof . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   61
+  6.3 Known attacks . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .      66
+
+7 Advantages and Limitations                                                              68
+  7.1 Advantages . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 68
+  7.2 Limitations . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 68
+
+References                                                                                   69
+
+
+
+
+                                              5
+1     Introduction
+HQC is a code-based IND-CCA2 secure Key Exchange Mechanism (KEM) scheme whose
+security is based on the Quasi-Cyclic Syndrome Decoding (QCSD) problem. In contrast
+with many code-based cryptosystems, the family of codes being used is not required to be
+indistinguishable among random codes. HQC is built from an IND-CPA secure Public Key
+Encryption (PKE) scheme that was first described in [1] along with the HHK transform [26].
+In order to avoid any ambiguity, the PKE and KEM constructions will be denoted as
+HQC-PKE and HQC-KEM respectively.
+
+Organization. We provide the required background in Section 2 and present the specifi-
+cations of HQC in Section 3. Parameter sets are given in Section 4 while Sections 5 and 6
+provide a performance analysis and a security analysis of the scheme respectively. Finally,
+advantages and limitations of HQC are discussed in Section 7.
+
+
+2     Preliminaries
+2.1    Notations
+Rings and fields. Let (Z, +, ×) denote the ring of integers. Let F2 denote the binary
+finite field and let F28 = (F2 [X]/⟨p(X)⟩, ⊕, ⊗) denote the field defined using the irreducible
+polynomial p(X) = X 8 + X 4 + X 3 + X + 1 and let alpha be a primitive element of F28 .
+In addition, if y ∈ F28 , we denote by y −1 the inverse of y. Let V denote a vector space
+of dimension n over F2 for some positive n ∈ Z+ . Elements of V can be interchangeably
+seen as row vectors or polynomials in the ring R = (F2 [X]/(X n − 1), +, ·) where it will be
+clear from context whether + denotes the addition in Z or R. A prime integer n is said
+primitive if the polynomial (X n − 1)/(X − 1) is irreducible in R. For u, v ∈ V, we define
+their product as in R i.e. w = uv ∈ V with:
+                                   X
+                        wk =                ui · vj ∀k ∈ {0, 1, . . . , n − 1}.
+                           i+j ≡ k   (mod n)
+
+
+Given v ∈ Fn2 , let rot(v) denotes the circulant matrix induced by v namely:
+                                                          
+                                       v0 vn−1 . . . v1
+                                     v1     v0 . . . v2       n×n
+                          rot(v) =  ..       ..  .     ..  ∈ F2 .
+                                                          
+                                     .        .    . . .
+                                     vn−1 vn−2 . . . v0
+
+One can see that the product of any two elements u, v ∈ R can be expressed as a usual
+vector-matrix (or matrix-vector) product using the rot(·) operator as:
+                                                    ⊤
+              u · v = u × rot(v)⊤ = rot(u) × v⊤          = v × rot(u)⊤ = v · u.
+
+                                               6
+Hamming weight. Let ω(·) denote the Hamming weight of a vector i.e. by the number of
+its non-zero coordinates. For a positive integer ω, let Rω := {v ∈ R such that ω(v) = ω}
+denote the set of vectors having Hamming weight ω.
+
+Byte representation. Let B denote the set of unsigned 8-bits integers {0, . . . , 255} and
+let B0 denote the byte whose value is equal to zero. Let (⊕, ∧, ∨) denote respectively XOR,
+AND and OR operations over bytes and let (≪, ≫) denote respectively left and right logical
+shifts. A byte b is written as bits (b7 . . . b0 ) where b0 is the least significant bit. A byte array
+(a[0], ..., a[l − 1]) is little-endian when interpreted as an integer or polynomial coefficient
+array where index 0 is the least significant byte.
+
+Element representation. Elements of R are represented as byte arrays. All arrays
+have indices that begin at zero. Let v[i] denote the entry at index i in the array v. Let
+P7 : m] be
+v[k          the sub-array (v[k], v[k +1], . . . , v[m−1])
+                                                      P7 of the   byte array v. The field element
+     b
+  i=0 i X i
+            ∈ F 28 is represented by the byte     b =      b
+                                                       i=0 i 2i
+                                                                .
+
+Symbols, parameters and constants. Mathematical symbols used in this document
+are summarized in Table 1. Parameters and constants presented in Table 2 are considered
+public parameters and are implicitly available to any algorithm presented in this document.
+
+Interpretation of the pseudocode. Algorithms don’t modify their input variables unless
+they are also outputs variables. The symbol “←” is used to assign values to variables and
+tuple assignments are assumed to be simultaneous. Array assignment are deep copies and
+slice assignment in array copies the source slice before writing the destination. A loop
+whose range is not defined has zero iterations.
+
+
+
+
+                                                  7
+        Symbol                                        Description
+N                     Set of natural numbers
+Z                     Set of integers
++, −                  Addition and subtraction in Z whenever operands are integers
+×                     Multiplication in Z
+|x|                   Absolute value if x is an integer and byte size if x is a byte array
+F2                    Binary field
+V                     Vector space of size n over F2
+                 n
+R = F2 [X]/(X − 1)    Polynomial quotient ring
++, −                  Addition and subtraction in R whenever operands are polynomials
+·                     Multiplication in R
+ω(x)                  Hamming weight of x
+Rω                    Set of elements of R with Hamming weight equal to ω
+                      Field defined using the irreducible polynomial p(X) where p(X) =
+F28 = F2 [X]/⟨p(X)⟩
+                      X8 + X4 + X3 + X + 1
+alpha                 Primitive element of F28
+⊕                     Addition in F28
+⊗                     Multiplication in F28
+xa , x−1              Exponentiation of x to the power a and inverse of x computed in F28
+B                     Set of unsigned 8-bits integers {0, . . . , 255}
+B0                    Byte whose value is equal to zero
+⊕                     Bitwise XOR operation
+∧                     Bitwise AND operation
+∨                     Bitwise OR operation
+≪                     Logical left bit shift
+≫                     Logical right bit shift
+x||y                  Concatenation of x and y
+Sℓ                    ℓ-tuple over the set S
+v ℓ , M ℓ1 ×ℓ2        Vector of size ℓ and matrix of size ℓ1 × ℓ2
+x[i]                  Entry at index i in the array x and coefficient of X i if x is a polynomial
+x[i : j]              Sub-array (v[i], v[i + 1], . . . , v[j − 1])
+x ←$ S                Variable x is sampled uniformly at random in S
+⊥                     Absence of value or failure
+
+                          Table 1: Mathematical symbols
+
+
+                                                8
+         Parameter                                 Description                    Value
+n                         Length of vectors in V
+n1 n′2                    Length of the concatenated code C
+k                         Dimension of the concatenated code C
+                                                                                 Table 8
+ω                         Hamming weight of x and y
+ωr                        Hamming weight of r1 and r2
+ωe                        Hamming weight of e
+ℓ                         Number of truncated bits                              n − n1 n′2
+n1                        Length of the shortened Reed-Solomon (sRS) code
+k1                        Dimension of the sRS code
+                                                                                 Table 6
+d1                        Minimum distance of the sRS code
+t1                        Error correction capacity of the sRS code
+alpha                     Primitive element of F28                                 0x03
+rs_generator_polynomial   Generator polynomial of the sRS code                 Section 3.5.2
+n′2                       Length of the duplicated Reed-Muller (dRM) code
+n2                        Length of the dRM code in bytes
+k2                        Dimension of the dRM code
+d2                        Minimum distance of the dRM code
+                                                                                 Table 7
+rm_multiplicity           Multiplicity of the duplicated dRM code
+n3                        Length of the RM(1, 7) code
+k3                        Dimension of the RM(1, 7) code
+d3                        Minimum distance of the RM(1, 7) code
+rm_generator_matrix       Generator matrix of the RM(1, 7) code                Section 3.5.3
+hadamard_stages           Number of stages in the Hadamard transform                7
+hadamard_register_size    Size of the registers in the Hadamard transform           64
+G_domain_separator        Domain separator for the hash function G                 0x00
+H_domain_separator        Domain separator for the hash function H                 0x01
+I_domain_separator        Domain separator for the hash function I                 0x02
+J_domain_separator        Domain separator for the hash function J                 0x03
+mask_n                    Mask used in the SampleVect algorithm
+                                                                                 Table 4
+rejection_threshold_n     Rejection threshold used in SampleFixedWeightVect$
+
+                            Table 2: Parameters and constants
+
+
+
+
+                                                   9
+2.2    Coding theory
+In the following, we provide basic definitions and properties about coding theory and refer
+the reader to [27] for a complete survey.
+Definition 2.2.1 (Linear Code). A linear code C of length n and dimension k (denoted
+[n, k]) is a subspace of R of dimension k. Elements of C are referred to as codewords.
+Definition 2.2.2 (Generator Matrix). Given an [n, k] code C, a matrix G ∈ Fk×n
+                                                                           2   is a
+generator matrix for C if:
+                             C = mG, ∀m ∈ Fk2 .
+                                  
+
+                                                                                      (n−k)×n
+Definition 2.2.3 (Parity-Check Matrix). Given an [n, k] code C, a matrix H ∈ F2                 is
+a parity-check matrix for C if H is a generator matrix of the dual code C ⊥ :
+
+       C = v ∈ Fn2 such that Hv⊤ = 0 or equivalently C ⊥ = uH, ∀u ∈ Fn−k
+                                                               
+                                                                              2 .
+                                               (n−k)×n
+Definition 2.2.4 (Syndrome). Let H ∈ F2            be a parity-check matrix of some [n, k]
+code C, and v ∈ Fn2 be a word. The syndrome of v is Hv⊤ , and one has v ∈ C ⇔ Hv⊤ = 0.
+Definition 2.2.5 (Minimum Distance). Let C be an [n, k] linear code over R and let ω be
+a norm on R. The minimum distance of C is:
+
+                                    d=     min        ω(u − v).
+                                         u,v∈C,u̸=v
+
+A code of length n and dimension k with minimum distance d is capable of decoding
+arbitrary patterns of up to ∆ = ⌊ d−1
+                                   2
+                                      ⌋ errors and is denoted as an [n, k, d] code.
+
+   HQC relies on Quasi-Cyclic codes in order to shorten its keys as suggested in [20].
+Definition 2.2.6 (Quasi-Cyclic Codes [36]). View a vector c = (c0 , . . . , cs−1 ) of Fsn2 as s
+successive blocks (n-tuples). An [sn, k, d] linear code C is Quasi-Cyclic (QC) of index s if,
+for any c = (c0 , . . . , cs−1 ) ∈ C, the vector obtained after applying a simultaneous circular
+shift to every block c0 , . . . , cs−1 is also a codeword. More formally, by considering each
+block ci as a polynomial in R = F2 [X]/(X n − 1), the code C is QC of index s if for any
+c = (c0 , . . . , cs−1 ) ∈ C it holds that (X · c0 , . . . , X · cs−1 ) ∈ C.
+Definition 2.2.7 (Systematic Quasi-Cyclic Codes). A systematic Quasi-Cyclic [sn, n] code
+of index s and rate 1/s is a quasi-cyclic code with an (s − 1)n × sn parity-check matrix of
+the form:                                                  
+                                     In 0 · · · 0 A0
+                                     0 In              A1 
+                              H=
+                                                           
+                                              . .        .. 
+                                                 .       . 
+                                      0       · · · In As−2
+where A0 , . . . , As−2 are circulant n × n matrices.
+
+                                                10
+The definition of systematic quasi-cyclic codes of index s can be generalized to all rates ℓ/s,
+ℓ = 1 . . . s − 1, but we shall only use systematic QC-codes of rates 1/2 and 1/3. Hereafter,
+referring to a systematic QC-code will imply by default that it is of rate 1/s. Note that
+arbitrary QC-codes are not necessarily equivalent to a systematic QC-code.
+
+2.3    Security assumptions
+In this section we describe difficult problems which are relevant for HQC and discuss their
+complexity. All problems are variants of the decoding problem, which consists of looking for
+the closest codeword to a given vector. When dealing with linear codes, it is readily seen
+that the decoding problem stays the same when one is given the syndrome of the received
+vector rather than the received vector. We therefore speak of Syndrome Decoding (SD).
+Definition 2.3.1 (SD Distribution). Let n, k and ω be positive integers. The Syndrome
+                                                (n−k)×n
+Decoding Distribution SD(n, k, ω) samples H ←$ F2       and x ←$ Fn2 such that ω(x) = ω,
+computes y⊤ = Hx⊤ and outputs (H, y).
+Definition 2.3.2 (Computational SD Problem). Let n, k and ω be positive integers. Given
+          (n−k)×n
+(H,y) ∈ F2        ×Fn−k
+                      2   from the SD(n, k, ω) distribution, the Syndrome Decoding Problem
+SD(n, k, ω) asks to find x ∈ Fn2 such that y⊤ = Hx⊤ and ω(x) = ω.
+Definition 2.3.3 (DSD Problem). Let n, k and ω be positive integers. Given (H, y) ∈
+ (n−k)×n
+F2       × Fn−k
+             2  , the Decisional Syndrome Decoding Problem DSD(n, k, ω) asks to decide
+with non-negligible advantage whether (H, y) came from the SD(n, k, ω) distribution or the
+                           (n−k)×n
+uniform distribution over F2       × Fn−k
+                                      2   .
+For the Hamming distance, the SD problem has been proven NP-complete [8]. This problem
+can also be seen as the Learning Parity with Noise (LPN) problem with a fixed number of
+samples [4]. The DSD problem has been shown to be polynomially equivalent to its search
+version in [4]. As mentioned above, this problem is the problem of decoding random linear
+codes from random errors. The random errors are often taken as independent Bernoulli
+variables acting independently on vector coordinates, rather than uniformly chosen from
+the set of errors of a given weight, but this hardly makes any difference and one model
+rather than the other is a question of convenience.
+
+    As our cryptosystem use QC-codes, the following definitions describe the DSD problems
+in the QC setting. In particular, the case s = 2 corresponds to double circulant codes with
+generator matrices of the form (In A) for A a circulant matrix. Such double circulant codes
+have been used for more than 15 years in cryptography [21].
+Definition 2.3.4 (s-QCSD Distribution). Let n, s and ω be positive integers. The s-
+Quasi-Cyclic Syndrome Decoding Distribution s-QCSD(n, ω) samples a parity-check matrix
+        (sn−n)×sn
+H ←$ F2              of a systematic Quasi Cyclic code C of index s and rate 1/s and a vector
+                                                                               ⊤       ⊤
+x = (x0 , . . . , xs−1 ) ←$ Fsn
+                             2 such that ω(xi ) = ω ∀i ∈ [0, s − 1], computes y = Hx and
+outputs (H, y).
+
+                                              11
+Definition 2.3.5 (s-DQCSD Problem). Let n, s and ω be positive integers. Given (H, y) ∈
+ (sn−n)×sn
+F2         ×Fsn−n
+              2   , the Decisional s-Quasi-Cyclic Syndrome Decoding Problem s-DQCSD(n, ω)
+asks to decide with non-negligible advantage whether (H, y) came from the s-QCSD(n, ω)
+                                                (sn−n)×sn
+distribution or the uniform distribution over F2          × F2sn−n .
+It would be somewhat more natural to choose the parity-check matrix H to be made up
+of independent uniformly random circulant submatrices, rather than with the special form
+required by Definition (2.2.7). We choose this distribution to make the security reduction
+that follows less technical. It is readily seen that, for fixed s, when choosing QC codes with
+this more general distribution, one obtains with non-negligible probability, a QC code that
+admits a parity-check matrix of the form given in Definition (2.2.7). Therefore, requiring
+QC codes to be systematic does not hurt the generality of the decoding problem for QC
+codes. A similar remark holds for the slightly special form of weight distribution of the
+vector x.
+
+Although there is no general complexity result for QC codes, decoding these codes is con-
+sidered hard by the community. There exist general attacks that use the cyclic structure
+of the code [40] but these attacks have only a small impact (sublinear in code length) on
+the complexity of the problem. The conclusion is that, in practice, the best attacks are the
+same as those for non-circulant codes up to a small factor.
+
+    In order to avoid trivial distinguishers, an additional condition on the parity of the
+syndrome is added to the problem. For b1 ∈ {0, 1}, we define the finite set Fn2,b1 = {h ∈
+Fn2 s.t. h(1) = b1 mod 2} i.e. binary vectors of length n and parity b1 . Similarly for matrices,
+we define the finite sets:
+
+                    Fn×2n                           n×2n
+                                                         s.t. h ∈ Fn2,b1 , and
+                             
+                     2,b1 = H = (In rot (h)) ∈ F2
+                                                                                    
+                           In 0 rot(h1 )
+          2n×3n
+        F2,b1 ,b2 = H =                       ∈ F22n×3n
+                                                        s.t. h1 ∈ F2,b1 and h2 ∈ F2,b2 .
+                                                                   n                n
+                            0 In rot(h2 )
+This is pure technicality and has almost no effect on the parameters of our proposal as it
+results in a security loss of at most 1 bit. Meanwhile, this permits to discard attacks such
+as [23, 29, 30]1 .
+Definition 2.3.6 (2-QCSD-P Distribution). Let n, ω, b1 be positive integers and let
+b2 = ω + b1 × ω mod 2. The 2-Quasi-Cyclic Syndrome Decoding with Parity Dis-
+tribution 2-QCSD-P(n, ω, b1 , b2 ) samples H ∈ Fn×2n
+                                                2,b1 and x = (x1 , x2 ) ←$ F2n
+                                                                            2 such that
+                               ⊤       ⊤                     n×2n       n
+ω(x1 ) = ω(x2 ) = ω, compute y = Hx and outputs (H, y) ∈ F2,b1 × F2,b2 .
+Definition 2.3.7 (2-DQCSD-P Problem). Let n, ω, b1 be positive integers and let b2 =
+ω + b1 × ω mod 2. Given (H, y) ∈ Fn×2n    n
+                                  2,b1 × F2,b2 , the Decisional 2-Quasi-Cyclic Syndrome
+
+   1
+    The authors chose to use a parity version of the 2-DQCSD problem rather than a variable weight version
+as suggested in [30] for efficiency considerations.
+
+
+                                                   12
+Decoding with Parity Problem 2-DQCSD-P(n, ω, b1 , b2 ) asks to decide with non-negligible
+advantage whether (H, y) came from the 2-QCSD-P(n, ω, b1 , b2 ) distribution or the uniform
+distribution over Fn×2n    n
+                   2,b1 × F2,b2 .
+
+
+
+    In order to thwart structural attacks, one needs to work with a code of primitive prime
+length n, so that X n − 1 has only two irreducible factors mod 2. However for the considered
+parameters and codes (concatenated Reed-Muller and Reed-Solomon codes), the encoding
+of a message m has length n1 n′2 bits which is obviously not prime. Therefore, we use as
+ambient length n which is the first primitive prime greater than n1 n′2 and truncate the
+last ℓ = n − n1 n′2 bits wherever needed. This results in a slightly modified version of the
+3-DQCSD problem that we define hereafter.
+
+Definition 2.3.8 (3-QCSD-PT Distribution). Let n, ω, b1 , b2 , ℓ be positive integers and let
+b3 = ω + b1 × ω mod 2. The 3-Quasi-Cyclic Syndrome Decoding with Parity and Truncation
+                                                                  2n×3n
+Distribution 3-QCSD-PT (n, ω, b1 , b2 , b3 , ℓ) samples H ←$ F2,b   1 ,b2
+                                                                          and x = (x1 , x2 , x3 ) ←$
+  3n                                                           ⊤        ⊤
+F2 such that ω(x1 ) = ω(x2 ) = ω(x3 ) = ω, computes y = Hx where y = (y1 , y2 ) and
+outputs (H, (y1 , Truncate(y2 , ℓ))) ∈ F2n×3n        n       n−ℓ
+                                        2,b1 ,b2 × (F2,b3 × F2 ).
+
+Definition 2.3.9 (3-QCSD-PT Problem). Let n, ω, b1 , b2 , ℓ be positive integers and let b3 =
+ω+b1 ×ω mod 2. Given (H, (y1 , y2 )) ∈ F2n×3n                n      n−ℓ
+                                                 2,b1 ,b2 ×(F2,b3 ×F2 ), the Decisional 3-Quasi-Cyclic
+Syndrome Decoding with Parity and Truncation Problem 3-DQCSD-PT(n, ω, b1 , b2 , b3 , ℓ)
+asks to decide with non-negligible advantage whether (H, (y1 , y2 )) came from the 3-QCSD-PT
+                                                                            2n×3n
+(n, ω, b1 , b2 , b3 , ℓ) distribution or the uniform distribution over F2,b   1 ,b2
+                                                                                    × (Fn2,b3 × Fn−ℓ
+                                                                                                 2 ).
+
+Regarding the security of the 3-DQCSD-PT problem with parity and truncation, whenever
+the number of truncated positions is very small compared to the block length n, the impact
+on the security is negligible with respect to the 3-DQCSD problem since the best attack is
+the ISD attack. Moreover since the truncation breaks the quasi-cyclicity, it also weaknesses
+the advantage of quasi-cyclicity for the attacker.
+
+2.4    Security definitions
+In this section, we introduce the security definitions that are used for the security analysis
+of HQC-PKE and HQC-KEM provided in Section 6.
+
+Definition 2.4.1. Let PKE = (Keygen, Encrypt, Decrypt) be a public-key encryption scheme.
+The PKE.IND-CPA game is defined as in Figure 1 and the IND-CPA advantage of an adver-
+sary A = (ACHOOSE , AGUESS ) against a PKE is defined as:
+                                                                          1
+                       AdvIND-CPA
+                          PKE     (A) = Pr[PKE.IND-CPA(A) = 1] −            .
+                                                                          2
+
+
+
+
+                                                 13
+                      Exp PKE.IND-CPA(A)
+                       1.   (ekPKE , dkPKE ) ← Keygen()
+                       2.   (m0 , m1 ) ← ACHOOSE (ekPKE )
+                       3.   b ←$ {0, 1}
+                       4.   θ ←$ B |seed| , cPKE ← Encrypt(ekPKE , mb , θ)
+                       5.   b′ ← AGUESS (ekPKE , cPKE )
+                       6.   return (b = b′ )
+
+               Figure 1: Experiment for the IND-CPA security of a PKE
+
+
+Definition 2.4.2. Let KEM = (Keygen, Encaps, Decaps) be a key encapsulation mechanism.
+The KEM.IND-CCA2 game is defined as in Figure 2 and the IND-CCA2 advantage of an
+adversary A = (ACHOOSE , AGUESS ) against a KEM is defined as:
+                                                                             1
+                 AdvIND-CCA2
+                    KEM      (A) = Pr[KEM.IND-CCA2(A) ⇒ 1] −                   .
+                                                                             2
+
+
+                             Exp KEM.IND-CCA2(A)
+                              1.   (ekKEM , dkKEM ) ← Keygen()
+                              2.   b ←$ {0, 1}
+                              3.   (K0 , cKEM ) ← Encaps(ekKEM )
+                              4.   K1 ←$ B |K|
+                                   b′ ← AGUESS
+                                          Decaps(·)
+                              5.                          (Kb , cKEM )
+                                                      ′
+                              6.   return (b = b )
+
+               Figure 2: Experiment for the IND-CCA2 security of a KEM
+
+
+
+
+                                                 14
+3          Specifications
+3.1          XOF and Hash functions
+The extendable-output function XOF is instantiated using SHAKE256. The hash functions
+G and I are instantiated using SHA3-512 while the hash functions H and J are instantiated
+using SHA3-256. Each hash function uses its own domain separator as described in Table 3.
+
+                         Function                                     Instantiation
+         ctx ← XOF.Init()                                  ctx ← SHAKE256.Init()
+         ctx ← XOF.Absorb(ctx, str, |str|)                 SHAKE256.Absorb(ctx, str, |str|)
+         (ctx, out) ← XOF.GetBytes(ctx, out, |out|)        SHAKE256.Squeeze(ctx, out, |out|)
+         G(str)                                            SHA3-512(str || G_domain_separator)
+         I(str)                                            SHA3-512(str || I_domain_separator)
+         H(str)                                            SHA3-256(str || H_domain_separator)
+         J(str)                                            SHA3-256(str || J_domain_separator)
+
+                            Table 3: Instantiation of XOF and Hash functions
+
+
+
+3.2          Auxiliary algorithms
+
+ByteToBit(byte, index)
+Input: byte ∈ B, index ∈ [0, 7]
+Output: Bit b ∈ {0, 1}
+
+    1.     return b ← (byte ≫ index) ∧ 1
+
+
+
+
+Truncate(v, ℓ)
+Input: Vector v ∈ B ⌈n/8⌉
+Output: Vector v ∈ B n1 n2
+
+    1.     return v[0 : (n − ℓ)/8]
+
+
+
+
+                                                      15
+3.3    Vector sampling
+
+Sampling random vectors. Random vectors are sampled from Fk2 and Fn2 either uni-
+formly or using SampleVect. For SampleVect, the random bits are derived from a seed using
+XOF.GetBytes and unused bits within the vector representation are set to zero using mask_n
+defined in Table 4.
+
+SampleVect(ctx)
+Input: XOF context ctx
+Output: XOF context ctx, vector v ∈ R
+
+ 1.   size ← ⌈n/8⌉
+ 2.   v ← B0size
+
+ 3.   (ctx, v) ← XOF.GetBytes(ctx, v, size)
+ 4.   v[size − 1] ← v[size − 1] ∧ mask_n
+
+ 5.   return v
+
+
+
+Sampling random fixed weight vectors. Sampling vectors from Fn2 of given Hamming
+weight is done using the SampleFixedWeightVect$ and SampleFixedWeightVect functions.
+SampleFixedWeightVect$ outputs uniformly distributed fixed weight vectors but relies on
+rejection sampling while SampleFixedWeightVect does not rely on rejection sampling but
+the distribution of the sampled vectors is slightly biased with respect to the uniform dis-
+tribution. However, it is shown in Section 6.2.3 that this bias does not significantly af-
+fect the security of the scheme. SampleFixedWeightVect$ and SampleFixedWeightVect use
+the SampleSupport1 and SampleSupport2 algorithms to sample the support of the vector
+then transform it into the fixed weight vector using the ComputeVectorFromSupport algo-
+rithm. The SampleSupport1 uses the rejection_threshold_n defined in Table 4 while the
+SampleSupport2 function follows Algorithm 5 from [41].
+
+
+
+
+                                              16
+SampleFixedWeightVect$ (ctx, ω)
+Input: XOF context ctx, weight ω
+Output: XOF context ctx, vector v ∈ Rω
+
+1.   (ctx, support) ← SampleSupport1(ctx, ω)
+2.   v ← ComputeVectorFromSupport(support, ω)
+
+3.   return (ctx, v)
+
+
+
+
+SampleFixedWeightVect(ctx, ω)
+Input: XOF context ctx, weight ω
+Output: XOF context ctx, vector v ∈ Rω
+
+1.   (ctx, support) ← SampleSupport2(ctx, ω)
+2.   v ← ComputeVectorFromSupport(support, ω)
+
+3.   return (ctx, v)
+
+
+
+
+                                               17
+SampleSupport1(ctx, ω)
+Input: XOF context ctx, weight ω
+Output: XOF context ctx, support ∈ (B 2 )ω
+
+ 1.   support ← (B02 )ω
+ 2.   candidate ← B03
+ 3.   i←0
+
+ 4.   while ( i < ω ) do
+        ▷ Sample next candidate position
+ 5.     (ctx, candidate) ← XOF.GetBytes(ctx, candidate, 3)
+
+        ▷ Check if candidate position is valid
+ 6.     if ( candidate ≥ rejection_threshold_n ) then
+ 7.         continue
+ 8.     end
+ 9.     candidate ← candidate mod n
+
+        ▷ Check if candidate position is available
+10.     is_position_available = 1
+11.     for ( j ← 0 ; j < i ; j ++ ) do
+12.         if ( candidate = support[j] ) then
+13.           is_position_available = 0
+14.           break
+15.         end
+16.     end
+
+17.     if ( is_position_available = 1 ) then
+18.         support[i] ← candidate
+19.         i←i+1
+20.     end
+21.   end
+
+22.   return (ctx, support)
+
+
+
+
+                                                 18
+SampleSupport2(ctx, ω)
+Input: XOF context ctx, weight ω
+Output: XOF context ctx, support ∈ (B 2 )ω
+
+ 1.   support ← (B02 )ω
+ 2.   rnd_bytes ← (B04 )ω
+
+ 3.   (ctx, rnd_bytes) ← XOF.GetBytes(ctx, rnd_bytes, 4 × ω)
+ 4.   for ( i ← 0 ; i < ω ; i ++ ) do
+        ▷ Compute rnd_bytes[i] mod (n − i) using Lemire sampling
+        support[i] ← i + rnd_bytes[i] · (n − i)/232
+                                                   
+ 5.
+
+ 6.   end
+
+ 7.   for ( i ← ω − 1 ; i ≥ 0 ; i −− ) do
+ 8.     for ( j ← i + 1 ; j < ω ; j ++ ) do
+ 9.         if ( support[i] = support[j] ) then
+10.           support[i] ← i
+11.         end
+12.     end
+13.   end
+
+14.   return (ctx, support)
+
+
+
+ComputeVectorFromSupport(support, w)
+Input: support ∈ (B 2 )w , an integer w ∈ N∗
+Output: vector v ∈ B ⌈n/8⌉
+
+              ⌈n/8⌉
+ 1.   v ← B0
+ 2.   index ← 0
+
+ 3.   for ( i ← 0 ; i < w ; i ++ ) do
+ 4.     index ← ⌊ support[i]
+                      8      ⌋
+ 5.     v[index] ← v[index] ∨ (1 ≪ (support[i] mod 8))
+ 6.   end
+
+ 7.   return v
+
+
+
+                                                  19
+Sampling order in HQC-PKE.Encrypt. During encryption, the randomness values are
+sampled in the following sequence: r2 , then e, and finally r1 which allows some speed-up
+for hardware implementations as suggested in [3].
+
+
+                      Instance       mask_n          rejection_threshold_n
+                      HQC-1           0x1F                16 767 881
+                      HQC-3            0x07               16 742 417
+                      HQC-5           0x1F                16 772 367
+                           Table 4: Sampling related parameters
+
+
+
+3.4    Vector multiplication
+Multiplications over F2 [X]/(X n − 1) are performed without taking account the sparsity the
+considered polynomials in order to avoid potential leakage of information. Multiplications
+are computed using a combination of Toom-Cook and Karatsuba algorithms.
+
+Toom-Cook multiplication over F2 [X]. One wants to multiply two arbitrary polynomi-
+als over F2 [X] of degree at most N −1, using the Toom-Cook algorithm. Several approaches
+have been extensively detailed in the literature. Let A and B be two binary polynomials of
+degree at most N − 1. These polynomials are packed into a table of 64 bit words, whose size
+is ⌈N/64⌉. Let t = 3n with n a value ensuring t ⩾ ⌈N/64⌉. Now, A and B are considered
+as polynomials of degree at most 64 · t − 1. A and B are split into three parts. One wants
+now to evaluate the result C = A · B with
+
+                          A = a0 + a1 · X 64n + a2 · X 2·64n ∈ F2 [X],
+                          B = b0 + b1 · X 64n + b2 · X 2·64n ∈ F2 [X],
+(of maximum degree 64t − 1, and ai , bi of maximum degree 64n − 1) and,
+
+             C = c0 + c1 · X 64n + c2 · X 2·64n + c3 · X 3·64n + c4 · X 4·64n ∈ F2 [X]
+of maximum degree 6 · 64n − 2.
+    The “word-aligned” version evaluates the polynomial for the values 0, 1, x = X w , x+1 =
+X w + 1, ∞, w being the word size, typically 64 in modern processors. Furthermore, on
+Intel processors, one can set w = 256 to take advantage of the vectorized instruction set
+AVX-AVX2 at the cost of a slight size reduction. After the evaluation phase, one performs
+an interpolation to get the result coefficients.
+
+
+
+
+                                                20
+For the evaluation phase, one has:
+       C(0)        =   a0 · b0
+       C(1)        =   (a0 + a1 + a2 ) · (b0 + b1 + b2 )
+       C(X)        =   (a0 + a1 · x + a2 · x2 ) · (b0 + b1 · x + b2 · x2 )
+       C(X + 1)    =   (a0 + a1 · (x + 1) + a2 · (x2 + 1)) · (b0 + b1 · (x + 1) + b2 · (x2 + 1))
+       C(∞)        =   a2 · b2
+
+The implementation of this phase is straightforward, providing that the multiplications
+ai · bi is either another Toom-Cook or Karatsuba multiplication. One may notice that the
+multiplications by x or x2 are virtually free word shifts.
+
+Finally, the interpolation phase gives :
+  c0   =   C(0)
+  c1   =   (x2 + x + 1)/(x2 + x) · C(0) + C(1) + C(x)/x + C(x + 1)/(x + 1) + (x2 + x) · C(∞)
+  c2   =   C(1)/(x2 + x) + C(x)/(x + 1) + C(x + 1)/x + (x2 + x + 1) · C(∞)
+  c3   =   C(0)/(x2 + x) + C(1)/(x2 + x) + C(x)/(x2 + x) + C(x + 1)/(x2 + x)
+  c4   =   C(∞)
+
+
+Karatsuba algorithm. Let A and B be two binary polynomials of degree at most N − 1.
+These polynomials are packed into a table of 64 bit words, whose size is ⌈N/64⌉. Let
+t = 2r with r the minimum value ensuring t ⩾ ⌈N/64⌉. Now, A and B are considered
+as polynomials of degree at most 64 · t − 1. The corresponding multiplication algorithm is
+described in Karatsuba. In this algorithm, the polynomials A and B are split into two parts,
+however, variants with other splits can be extrapolated. In particular, we used a 3-part split
+(3-Karatsuba) as the Toom-Cook elementary multiplication for HQC-1 and HQC-3, and a
+5-part split (5-Karatsuba) as the Toom-Cook elementary multiplication for HQC-5. The
+multiplication line 2 (denoted Mult64) can be performed using a single processor instruction
+(pclmul for carry-less multiplier).
+
+Application to HQC multiplications. The HQC parameters lead to the construction
+of the multiplications over F2 [X] depicted in Table 5.
+
+
+
+
+                                                 21
+Karatsuba(A, B, t)
+Input: A and B on t = 2r computer words.
+Output: R = A × B.
+
+ 1.   if t = 1
+ 2.      return Mult64(A, B)
+ 3.   else
+      ▷ Split in two halves of word size t/2
+ 4.     A = A0 + x64t/2 A1
+ 5.     B = B0 + x64t/2 B1
+
+    ▷ Recursive multiplication
+ 6.   R0 ← Karatsuba(A0 , B0 , t/2)
+ 7.     R1 ← Karatsuba(A1 , B1 , t/2)
+ 8.     R2 ← Karatsuba(A0 + A1 , B0 + B1 , t/2)
+
+
+    ▷ Reconstruction
+ 9.   R ← R0 + (R0 + R1 + R2 )X 64t/2 + R1 X 64t
+10.     return R
+11.   endif
+
+
+
+
+Instance                                       HQC-1        HQC-3               HQC-5
+n                                              17 669        35 851             57 637
+Main multiplication                  Toom3-Karatsuba3 Toom3-Karatsuba3        Toom-Cook3
+Size (bits)                                    18 048        36 480             59 904
+Elementary multiplication                3-Karatsuba     3-Karatsuba          5-Karatsuba
+Size (bits)                                    6144          12 288             20 480
+
+                 Table 5: Implementation of HQC multiplications over F2 [X]
+
+
+
+
+                                                   22
+3.5     Concatenated Reed-Muller and Reed-Solomon codes
+HQC uses concatenated codes instantiated using Reed-Solomon and Reed-Muller codes [5].
+
+3.5.1    Concatenated codes
+Definition 3.5.1 (Concatenated codes). A concatenated code consists of an external code
+[n1 , k1 , d1 ] over Fq and an internal code [n′2 , k2 , d2 ] over F2 , with q = 2k2 . One uses a bijec-
+tion between elements of Fq and the words of the internal code to obtain a transformation
+            n n′
+Fnq 1 → F2 1 2 . The resulting concatenated code is a [n1 n′2 , k1 k2 , d ⩾ d1 d2 ] code over F2 .
+
+    HQC concatenated code (C) is instantiated with a shortened Reed-Solomon (sRS) code as
+the external code and a duplicated Reed-Muller (dRM) code as the internal code. Encoding
+is performed using C.Encode by calling RS.Encode then dRM.Encode. Decoding is performed
+using C.Decode by calling dRM.Decode then RS.Decode.
+
+ C.Encode(m)
+ Input: Message m ∈ B k1
+ Output: Codeword v ∈ B n1 ×n2
+
+  1.   m′ ← RS.Encode(m)
+  2.   v ← dRM.Encode(m′ )
+
+  3.   return v
+
+
+
+
+ C.Decode(w)
+ Input: Word w ∈ B n1 n2
+ Output: Message m ∈ B k1
+
+  1.   w′ ← dRM.Decode(w)
+  2.   m ← RS.Decode(w′ )
+
+  3.   return m
+
+
+
+3.5.2    Reed-Solomon codes
+Definition 3.5.2 (Reed-Solomon codes [28]). Let Fq be a finite field with q = 2m and let
+α be a primitive element of Fq . A Reed-Solomon code RS[n1 , k1 , d1 ] with symbols in Fq has
+the following parameters:
+
+                                                  23
+   • Length n1 = q − 1 and dimension k1 ;
+
+   • Number of parity-check digits n1 − k1 = 2t1 with t1 the correcting capacity of the code;
+
+   • Minimum distance d1 = 2t1 + 1.
+
+The generator polynomial rs_generator_polynomial(x) of the RS[n1 , k1 , d1 ] code is given by:
+
+              rs_generator_polynomial(X) = (X + α)(X + α2 ) · · · (X + α2t1 ).
+
+
+RS codes considered in HQC. A shortened Reed-Solomon code sRS is a RS code featuring
+smaller length and dimension while preserving its error correcting capacity t1 . HQC uses sRS
+of dimension k1 = λ/8 over Fq = F28 that can encode messages of size λ bits. Arithmetic
+over F28 = (F2 [X]/⟨p(X)⟩, ⊕, ⊗) is performed using the irreducible polynomial p(X) =
+X 8 + X 4 + X 3 + X + 1. Table 6 provides the parameters for the considered RS and
+sRS codes while their associated generator polynomials are given below. One can use the
+functions provided in the file reed_solomon.h to reconstruct these generator polynomials.
+
+                                                          sRS Code
+                     Instance        RS Code
+                                                     [n1 , k1 , d1 ]   t1
+                     HQC-1        [255, 225, 31]     [46, 16, 31]      15
+                     HQC-3        [255, 223, 33]     [56, 24, 33]      16
+                     HQC-5        [255, 197, 59]     [90, 32, 59]      29
+        Table 6: Parameters of the Shortened Reed-Solomon codes used in HQC.
+
+
+Generator polynomial of sRS[46, 16, 31]. g1 (X) = 74 + 81X + 224X 2 + 114X 3 + 221X 4 +
+115X 5 + 110X 6 + 88X 7 + 91X 8 + 151X 9 + 139X 10 + 151X 11 + 84X 12 + 184X 13 + 21X 14 +
+242X 15 + 97X 16 + 199X 17 + 87X 18 + 113X 19 + 104X 20 + 184X 21 + 197X 22 + 111X 23 +
+89X 24 + 81X 25 + 156X 26 + 71X 27 + 128X 28 + 217X 29 + X 30 .
+
+Generator polynomial of sRS[56, 24, 33]. g3 (X) = 56 + 180X + 145X 2 + 30X 3 + 131X 4 +
+105X 5 + 28X 6 + 60X 7 + 107X 8 + 33X 9 + 206X 10 + 184X 11 + 155X 12 + 249X 13 + 153X 14 +
+231X 15 + 112X 16 + 11X 17 + 231X 18 + X 19 + 144X 20 + 201X 21 + 71X 22 + 62X 23 + 8X 24 +
+150X 25 + 142X 26 + 246X 27 + 33X 28 + 214X 29 + 26X 30 + 150X 31 + X 32 .
+
+Generator polynomial of sRS[90, 32, 59]. g5 (X) = 35 + 203X + 35X 2 + 52X 3 + 165X 4 +
+121X 5 + 125X 6 + 73X 7 + 136X 8 + 42X 9 + 235X 10 + 82X 11 + 232X 12 + 122X 13 + 67X 14 +
+98X 15 + 51X 16 + 188X 17 + 230X 18 + 82X 19 + 164X 20 + 117X 21 + 103X 22 + 184X 23 +
+209X 24 + 218X 25 + 244X 26 + 181X 27 + 122X 28 + 10X 29 + 25X 30 + 138X 31 + 216X 32 +
+182X 33 + 225X 34 + 145X 35 + 100X 36 + 244X 37 + 5X 38 + 142X 39 + 213X 40 + 238X 41 +
+
+                                             24
+15X 42 + 150X 43 + 59X 44 + 28X 45 + 244X 46 + 222X 47 + 252X 48 + 85X 49 + 125X 50 + 59X 51 +
+52X 52 + 215X 53 + 180X 54 + 34X 55 + 173X 56 + 208X 57 + X 58 .
+
+Encoding RS codes. Encoding Shortened Reed-Solomon codes can be done in the same
+way as encoding Reed-Solomon codes. We denote by u(X) = u0 + · · · + uk1 −1 X k1 −1 the
+polynomial corresponding to the message u = (u0 , · · · , uk1 −1 ). We use the systematic form
+of encoding where the rightmost k1 positions of the codeword polynomial are the message
+symbols and the leftmost n1 − k1 bits are the parity-check symbols. The codeword is given
+by c(X) = b(x)+X n1 −k1 u(X), where b(X) is the remainder of the division of the polynomial
+X n1 −k1 u(X) by the generator polynomial. In consequence, the encoding in systematic form
+consists of three steps :
+
+  1. Multiply the message u(X) by X n1 −k1 .
+
+  2. Compute the remainder b(X) by dividing X n1 −k1 u(X) by the generator polynomial.
+
+  3. Combine b(X) and X n1 −k1 u(X) to obtain the codeword c(X) = b(X) + X n1 −k1 u(X).
+
+The RS.Encode algorithm implements these steps using an LFSR as described in [28].
+
+RS.Encode(message)
+Input: message ∈ B k1
+Output: codeword ∈ B n1
+
+ 1.   codeword ← B0n1
+ 2.   gate_value ← B0
+
+    ▷ Compute the redundancy bytes
+ 3. for ( i ← 0 ; i < k1 ; i ++ ) do
+
+ 4.     gate_value ← message[k1 − 1 − i] ⊕ codeword[n1 − k1 − 1]
+
+ 5.     for ( j ← n1 − k1 − 1 ; j > 0 ; j −− ) do
+ 6.         codeword[j] ← codeword[j − 1] ⊕ (gate_value ⊗ rs_generator_polynomial[j])
+ 7.     end
+ 8.     codeword[0] ← gate_value ⊗ rs_generator_polynomial[0]
+ 9.   end
+
+    ▷ Compute the message bytes
+10. codeword[n1 − k1 : n1 ] ← message[0 : k1 ]
+
+11.   return codeword
+
+
+
+                                                 25
+Decoding RS codes. Similarly to encoding, the decoding of classical Reed-Solomon codes
+can be used to decode shortened Reed-Solomon codes. Hereafter, we describe the process
+of decoding classical Reed-Solomon codes following [28]. Consider the Reed-Solomon code
+defined by [n1 , k1 , d1 ], with n1 = 2m − 1 (where m ≥ 0 is a positive integer) and suppose
+that a codeword v(X) = v0 + v1 X + · · · + vn1 −1 X n1 −1 is transmitted. Let e(X) = e0 +
+e1 X + · · · + en1 −1 X n1 −1 be an error polynomial meaning that there is an error in position j
+whenever ej ̸= 0. Let r(X) = r0 + r1 X + · · · + rn1 −1 X n1 −1 be the received word, potentially
+altered by some errors such that r(X) = v(X) + e(X).
+
+   We define the set of syndromes S1 , S2 , · · · , S2t1 as Si = r(αi ) with α being a primitive
+element in F2m . We have r(αi ) = e(αi ) since v(αi ) = 0 as v is a codeword. Suppose that
+e(x) has t1 errors at locations j1 , j2 , · · · , jt1 , i.e. e(x) = ej1 xj1 + ej2 xj2 + · · · + ejt1 xjt1 . We
+obtain the following set of equations where αj1 , · · · , αjt1 are unknown:
+                  
+                  
+                    S1 = ej1 (αj1 )1 + ej2 (αj2 )1 + · · · + ejt1 (αjt1 )1
+                   S2 = ej (αj1 )2 + ej (αj2 )2 + · · · + ej (αjt1 )2
+                  
+                                 1                   2                    t1
+                            ..
+                  
+                            .
+                                       j1 2t1
+                                                 + ej2 (αj2 )2t1 + · · · + ejt1 (αjt1 )2t1
+                  
+                   S
+                       2t1 = ej1 (α )
+
+
+
+   The goal of a Reed-Solomon decoding algorithm is to solve this system of equations.
+We define the error location numbers by βi = αji which indicate the location of the errors.
+Hence, the set of equations can be expressed as follows:
+                       
+                       
+                         S1 = ej1 β1 + ej2 β2 + · · · + ejt1 βt1
+                        S2 = ej β 2 + ej β 2 + · · · + ej β 2
+                       
+                                     1 1    2 2            t1 t1
+                                ..
+                       
+                                .
+                                       2t1       2t1              2t1
+                       
+                           2t1 = ej1 β1 + ej2 β2 + · · · + ejt1 βt1
+                        S
+
+
+We define the error location polynomial as:
+
+     σ(X) = (1 + β1 X)(1 + β2 X) · · · (1 + βt1 X) = 1 + σ1 X + σ2 X 2 + · · · + σt1 X t1
+
+The roots of σ(X) are β1−1 , β2−1 , · · · , βt−1
+                                              1
+                                                 are the inverses of the error location numbers.
+
+    After retrieving the coefficients of σ(x), one can compute the error values. Let Z(X) =
+1 + (S1 + σ1 )X + (S2 + σ1 S1 + σ2 )X 2 + · · · + (St1 + σ1 St1 −1 + σ2 St1 −2 + · · · + σt1 )X t1 , the
+error value at location βl is given [7] by:
+
+                                                         Z(βl−1 )
+                                          ejl =   t1
+                                                                      .
+                                                  Y
+                                                     (1 + βi βl−1 )
+                                                  i=1
+                                                  i̸=l
+
+
+                                                         26
+Forney’s algorithm [18] provides an efficient way to compute the error values using the
+formal derivative of the error location polynomial:
+                                        t1               t1     t1
+                             ′       d Y                X      Y
+                            σ (X) =        (1 + βi X) =     βi     (1 + βj X).
+                                    dX i=1              i=1    j=1
+                                                                            j̸=i
+
+
+As σ ′ (βl−1 ) = βl    j=1,j̸=l (1 + βj X), the error magnitude is simply:
+                      Qt1
+
+
+                                                       Z(βl−1 )
+                                                ejl = −1 ′ −1 .
+                                                     βl σ (βl )
+
+One can define the error locator polynomial from its even-part and odd-part polynomials
+namely σ(X) = σe (X) + σo (X) with:
+                                    ⌊t1 /2⌋                                ⌈t1 /2⌉
+                                     X                                     X
+                        σe (X) :=             σ2i X   2i
+                                                           and σo (X) :=             σ2i−1 X 2i−1 .
+                                     i=0                                    i=1
+
+                                                                                               Pt1 −1
+One can also write Xσ ′ (X) = σ1 X + 2σ2 X 2 + · · · + t1 σt1 X t1 =                              i=1   iσi X i which in
+characteristic 2 simplifies to Xσ ′ (X) = ⌈t     σ2i−1 X 2i−1 thus:
+                                         P 1 /2⌉
+                                          i=1
+
+                                                        Z(βl−1 )
+                                                  ejl =            .
+                                                        σo (βl−1 )
+This way, both σ(X) and the denominator of the error magnitude can be computed at the
+cost of evaluating only σ(X) and Z(X) at the code support β1−1 . . . βt−1
+                                                                       1
+                                                                          along with one field
+inversion for each evaluation. The decoding is completed by computing r(X) − e(X).
+
+The decoding procedure RS.Decode returns a deterministic best-effort message and does
+not signal failure. One can summarize it as follows:
+
+   1. RS.Decode.ComputeSyndromes computes the 2t1 syndromes from the received word
+      r(X) by evaluating r(αi ) for each value of i.
+
+   2. RS.Decode.ComputeErrorLocatorPolynomial computes the error-location polynomial σ(X)
+      from the syndromes using the Berlekamp’s algorithm [28].
+
+   3. RS.Decode.ComputeErrorPositions finds the error positions within the first k1 symbols
+      of the codeword by computing the inverses of the roots of the polynomial σ(X).
+
+   4. RS.Decode.CorrectErrors computes the polynomial Z(X) and σo (X), the error values
+      and correct the errors to recompute the message.
+
+
+
+
+                                                              27
+RS.Decode(received_word)
+Input: received_word ∈ B n1
+Output: message ∈ B k1
+
+1.   syndrome ← RS.Decode.ComputeSyndromes(received_word)
+2.   sigma ← RS.Decode.ComputeErrorLocatorPolynomial(syndrome)
+3.   error_positions ← RS.Decode.ComputeErrorPositions(sigma)
+4.   message ← RS.Decode.CorrectErrors(received_word, syndrome, sigma, error_positions)
+
+5.   return message
+
+
+
+RS.Decode.EvaluatePoly(polynomial, degree, point)
+Input: polynomial ∈ B degree+1 , highest index examined degree ∈ N, point ∈ B
+Output: eval ∈ B
+
+1.   point_pow ← point
+2.   eval ← polynomial[0]
+
+3.   for ( i ← 1 ; i ≤ degree ; i ++ ) do
+4.     eval ← eval ⊕ (polynomial[i] ⊗ point_pow)
+5.     point_pow ← point_pow ⊗ point
+6.   end
+
+7.   return eval
+
+
+
+RS.Decode.ComputeSyndromes(received_word)
+Input: received_word ∈ B n1
+Output: syndrome ∈ B 2×t1
+
+1.   syndrome ← B02×t1
+
+2.   for ( i ← 0 ; i < 2 × t1 ; i ++ ) do
+3.     syndrome[i] ← RS.Decode.EvaluatePoly(received_word, n1 − 1, alphai+1 )
+4.   end
+
+5.   return syndrome
+
+
+
+                                              28
+RS.Decode.ComputeErrorLocatorPolynomial(syndrome)
+Input: syndrome ∈ B 2×t1
+Output: Error locator polynomial sigma ∈ B t1 +1
+
+ 1.   (sigma, d) ← (B0t1 +1 , 0)
+ 2.   (sigmamu , deg_sigmamu ) ← (B0t1 +1 , 0)
+ 3. (sigmarho , deg_sigmarho ) ← (B0t1 +1 , 0)
+ 4. (sigma[0], dmu ) ← (1, syndrome[0])
+
+ 5.   (rho, sigmarho [0], drho ) ← (−1, 1, 1)
+
+ 6.   for ( mu ← 0 ; mu < 2 × t1 ; mu ++ ) do
+ 7.     if ( dmu ̸= 0 ) then
+            ▷ Update polynomial sigma
+ 8.         (sigmamu , deg_sigmamu ) ← (sigma, d)
+ 9.         for ( i ← 0 ; i ≤ min(deg_sigmarho , t1 − (mu − rho)) ; i ++ ) do
+10.           pos ← i + mu − rho
+11.           sigma[pos] ← sigma[pos] ⊕ (dmu ⊗ d−1
+                                                rho ⊗ sigmarho [i])
+12.         end
+13.         d ← min(t1 , max(d, (mu − rho + deg_sigmarho )))
+
+            ▷ Update polynomial sigmarho
+14.         if ( (mu − deg_sigmamu ) > (rho − deg_sigmarho ) ) then
+15.           (sigmarho , deg_sigmarho ) ← (sigmamu , deg_sigmamu )
+16.           (rho, drho ) ← (mu, dmu )
+17.         end
+18.     end
+
+        ▷ Update discrepancy dmu
+19.     if ( mu + 1 < 2 × t1 ) then
+20.         dmu ← syndrome[mu + 1]
+21.         for ( i ← 1 ; i ≤ d ; i ++ ) do
+22.           dmu ← dmu ⊕ (sigma[i] ⊗ syndrome[mu + 1 − i])
+23.         end
+24.     end
+25.   end
+
+26.   return sigma
+
+
+
+
+                                                    29
+RS.Decode.ComputeErrorPositions(sigma)
+Input: Error locator polynomial sigma ∈ B t1 +1
+Output: error_positions ∈ {0, 1}k1
+
+1. error_positions ← 0k1
+2. pos ← 0
+
+
+3.   for ( i ← 0 ; i < k1 ; i ++ ) do
+4.     pos ← n1 − k1 + i
+5.     if ( RS.Decode.EvaluatePoly(sigma, t1 , (alphapos )−1 ) = 0 ) then
+6.        error_positions[i] ← 1
+7.     end
+8.   end
+
+9.   return error_positions
+
+
+
+
+                                                30
+RS.Decode.CorrectErrors(codeword, syndrome, sigma, error_positions)
+Input: codeword ∈ B n1 , syndrome ∈ B 2×t1 , ELP sigma ∈ B t1 +1 , error_positions ∈ {0, 1}k1
+Output: message ∈ B k1
+
+ 1. z ← B0t1 +1
+ 2. z[0] ← 1
+
+ 3.   sigma_odd ← B0t1 +1
+ 4. message ← B0k1
+ 5. pos ← 0
+
+
+      ▷ Compute the error-evaluator polynomial z(x)
+ 6.   for ( i ← 0 ; i < t1 ; i ++ ) do
+ 7.     z[i + 1] ← syndrome[i]
+ 8.     for ( j ← 0 ; j < i ; j ++ ) do
+ 9.         z[i + 1] ← z[i + 1] ⊕ (sigma[j + 1] ⊗ syndrome[i − 1 − j])
+10.     end
+11.     z[i + 1] ← z[i + 1] ⊕ sigma[i + 1]
+12.   end
+
+      ▷ Compute polynomial sigma_odd(x)
+13.   for ( i ← 1 ; i ≤ t1 ; i ← i + 2 ) do
+14.     sigma_odd[i] ← sigma[i]
+15.   end
+
+    ▷ Correct errors
+16. for ( i ← 0 ; i < k1 ; i ++ ) do
+
+17.     pos ← n1 − k1 + i
+18.     numerator ← RS.Decode.EvaluatePoly(z, t1 , (alphapos )−1 )
+19.     denominator ← RS.Decode.EvaluatePoly(sigma_odd, t1 , (alphapos )−1 )
+20.     message[i] ← codeword[pos]
+21.     if ( error_positions[i] = 1 and denominator ̸= 0 ) then
+22.         message[i] ← message[i] ⊕ (numerator ⊗ denominator−1 )
+23.     end
+24.   end
+
+25.   return message
+
+
+
+                                                  31
+3.5.3   Duplicated Reed-Muller codes
+Definition 3.5.3 (Reed-Muller codes [32]). Let m and r be positive integers with 0 ≤ r ≤
+m. The binary rth order Reed-Muller code denoted RM(r, m) has the following parameters:
+
+   • Length n3 = 2m ;
+
+   • Dimension k3 = ri=0 mi ;
+                     P     
+
+   • Minimum distance d3 = 2m−r .
+
+
+RM codes considered in HQC. HQC uses the first-order RM(1, 7) code namely the
+binary [128, 8, 64] code. The codeword is duplicated rm_multiplicity times to obtain the
+[n′2 = rm_multiplicity × n3 , k2 = k3 , d2 = rm_multiplicity × d3 ] code as shown in Table 7.
+
+                          RM Code                                           dRM Code
+            Instance                        rm_multiplicity
+                          [n3 , k3 , d3 ]                              [n′2 , k2 , d2 ]   n2
+            HQC-1                                    3                [384, 8, 192]       48
+            HQC-3         [128, 8, 64]               5                [640, 8, 320]       80
+            HQC-5                                    5                [640, 8, 320]       80
+Table 7: Parameters of the Reed-Muller and Duplicated Reed-Muller codes used in HQC.
+
+
+Encoding dRM codes. Encoding duplicated Reed-Muller codes is done by encoding
+each byte of the message using RM.Encode yielding a n1 ⌈n3 /8⌉ byte long string that is
+duplicated rm_multiplicity times in order to obtain the n1 n2 bytes long codeword. Fol-
+lowing [32], RM.Encode performs the vector matrix multiplication between the message
+m = (m0 , . . . , m7 ) and the k3 × n3 generator matrix rm_generator_matrix where (i) de-
+notes the column-wise bit representation of i ∈ [0, 127] where the most significant bit of i
+is at the topmost position. As bytes are represented as (b7 , . . . , b0 ) with b0 the least sig-
+nificant bit, one should note that the position i in the message m represented as a vector
+corresponds to the position 7 − i in the message message represented as a byte.
+
+                                                                           
+                                                              1 ···      1
+                         rm_generator_matrix =
+                                                             (0) · · · (127)
+
+
+
+
+                                                32
+RM.Encode uses rm_generator_matrix represented as a k3 × ⌈n3 /8⌉ byte matrix namely:
+rm_generator_matrix =
+                                                                                     
+        0xFF 0xFF 0xFF 0xFF 0xFF 0xFF 0xFF 0xFF 0xFF 0xFF 0xFF 0xFF 0xFF 0xFF 0xFF 0xFF
+       0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0xFF 0xFF 0xFF 0xFF 0xFF 0xFF 0xFF 0xFF
+       0x00 0x00 0x00 0x00 0xFF 0xFF 0xFF 0xFF 0x00 0x00 0x00 0x00 0xFF 0xFF 0xFF 0xFF
+                                                                                      
+       0x00 0x00 0xFF 0xFF 0x00 0x00 0xFF 0xFF 0x00 0x00 0xFF 0xFF 0x00 0x00 0xFF 0xFF
+       0x00 0xFF 0x00 0xFF 0x00 0xFF 0x00 0xFF 0x00 0xFF 0x00 0xFF 0x00 0xFF 0x00 0xFF.
+                                                                                      
+       0x0F 0x0F 0x0F 0x0F 0x0F 0x0F 0x0F 0x0F 0x0F 0x0F 0x0F 0x0F 0x0F 0x0F 0x0F 0x0F
+                                                                                      
+        0x33 0x33 0x33 0x33 0x33 0x33 0x33 0x33 0x33 0x33 0x33 0x33 0x33 0x33 0x33 0x33
+        0x55 0x55 0x55 0x55 0x55 0x55 0x55 0x55 0x55 0x55 0x55 0x55 0x55 0x55 0x55 0x55
+
+
+
+dRM.Encode(message)
+Input: message ∈ B n1
+Output: codeword ∈ B n1 ×n2
+
+ 1.   codeword ∈ B0n1 ×n2
+
+ 2.   for ( i ← 0 ; i < n1 ; i ++ ) do
+        ▷ Encode message one byte at a time
+ 3.     pos ← i × (16 × rm_multiplicity)
+ 4.     codeword[pos : pos + 16] ← RM.Encode(message[i])
+
+        ▷ Duplicate encoding rm_multiplicity times
+ 5.     for ( j ← 1 ; j < rm_multiplicity ; j ++ ) do
+ 6.         codeword[pos + 16 × j : pos + 16 × j + 16] ← codeword[pos : pos + 16]
+ 7.     end
+ 8.   end
+
+ 9.   return codeword
+
+
+
+
+                                                33
+RM.Encode(message)
+Input: message ∈ B
+Output: codeword ∈ B (n3 /8)
+
+                     (n /8)
+ 1.   codeword ∈ B0 3
+
+ 2.   for ( i ← 0 ; i < k3 ; i ++ ) do
+ 3.     if ( ByteToBit(message, 7 − i) = 1 ) then
+ 4.         for ( j ← 0 ; j < n3 /8 ; j ++ ) do
+ 5.           codeword[j] ← codeword[j] ⊕ rm_generator_matrix[i][j]
+ 6.         end
+ 7.     end
+ 8.   end
+
+ 9.   return codeword
+
+
+Decoding dRM code. First order Reed-Muller codes can be decoded using the fast
+Hadamard transform (see [32], chapter 14 for example). Duplicated Reed-Muller codes
+can be decoded similarly by slightly adapting the procedure to take into account the du-
+plication. The dRM.Decode returns a deterministic best-effort message and does not signal
+failure. It manipulates the n1 n2 bytes long word by blocks of n2 bytes sequentially in order
+to retrieve the n1 bytes long message. The decoding of each block follows these three steps:
+
+  1. dRM.Decode.ExpandAndSum takes a duplicated word w = (w0 , . . . , wrm_multiplicity )
+                                   Prm_multiplicity i          Prm_multiplicity i
+     and computes bit_sums = ( i=0                 w0 , . . . , i=0            w127 ). One should
+     note that bit_sums ∈ [0, rm_multiplicity]n3 which differs from F in [32] as code-
+     words are mapped to {0, 1} instead of {−1, 1} and the computation is adjusted for
+     rm_multiplicity duplications.
+
+  2. dRM.Decode.Hadamard computes hadamard_coeffs by applying the Hadamard trans-
+     form to the bit_sums values. After the computation of the Hadamard transform,
+     hadamard_coeffs[0] is corrected to take into account that dRM.Decode.ExpandAndSum
+     uses {0, 1} values instead of {−1, 1} ones.
+
+  3. dRM.Decode.FindPeaks computes the peak namely the position of the highest absolute
+     value of the hadamard_coeffs and interprets it as as the decoded_byte. If the peak’s
+     value is positive, the most significant bit of the decoded_byte is set before returning
+     it. If the peak is not unique, the decoded_byte corresponding to the smallest position
+     is returned.
+
+
+
+                                                  34
+dRM.Decode(w)
+Input: Word w ∈ B n1 ×n2
+Output: Message m ∈ B n1
+
+ 1.   for ( i ← 0 ; i < n1 ; i ++ ) do
+ 2.     duplicated_word ← w[i × n2 : (i + 1) × n2 ]
+ 3.     bit_sums ← dRM.Decode.ExpandAndSum(duplicated_word)
+ 4.     hadamard_coeffs ← dRM.Decode.Hadamard(bit_sums)
+ 5.     m[i] ← dRM.Decode.FindPeaks(hadamard_coeffs)
+ 6.   end
+
+ 7.   return m
+
+
+
+
+dRM.Decode.ExpandAndSum(duplicated_word)
+Input: duplicated_word ∈ B n2
+Output: bit_sums ∈ Zn3
+
+ 1.   bit_sums ← 0n3
+
+ 2.   for ( i ← 0 ; i < rm_multiplicity ; i ++ ) do
+ 3.     for ( j ← 0 ; j < n3 /8 ; j ++ ) do
+ 4.         for ( k ← 0 ; k < k3 ; k ++ ) do
+ 5.           tmp ← ByteToBit(duplicated_word[i × n3 /8 + j], 7 − k)
+ 6.           bit_sums[8 × j + k] ← bit_sums[8 × j + k] + tmp
+ 7.         end
+ 8.     end
+ 9.   end
+
+10.   return bit_sums
+
+
+
+
+                                                 35
+dRM.Decode.Hadamard(bit_sums)
+Input: bit_sums ∈ Zn3
+Output: hadamard_coeffs ∈ Zn3
+
+ 1.   bit_sums_copy ← bit_sums
+ 2.   hadamard_coeffs ← 0n3
+ 3.   (a, b) ← (0, 0)
+
+    ▷ Compute Hadamard transform
+ 4. for ( i ← 0 ; i < hadamard_stages ; i ++ ) do
+
+ 5.     for ( j ← 0 ; j < hadamard_register_size ; j ++ ) do
+ 6.         a = bit_sums_copy[2 × j]
+ 7.         b = bit_sums_copy[2 × j + 1]
+ 8.         hadamard_coeffs[j] = a + b
+ 9.         hadamard_coeffs[j + hadamard_register_size] = a − b
+10.     end
+
+11.     if ( i ̸= hadamard_stages − 1 ) then
+12.         (hadamard_coeffs, bit_sums_copy) ← (bit_sums_copy, hadamard_coeffs)
+13.     end
+14.   end
+
+      ▷ Correct first coefficient
+15.   hadamard_coeffs[0] ← hadamard_coeffs[0] − (hadamard_register_size × rm_multiplicity)
+
+16.   return hadamard_coeffs
+
+
+
+
+                                               36
+dRM.Decode.FindPeaks(hadamard_coeffs)
+Input: hadamard_coeffs ∈ Zn3
+Output: decoded_byte ∈ B
+
+ 1.   decoded_byte ← B0
+ 2.   current_magnitude ← 0
+ 3.   peak_magnitude ← 0
+
+      ▷ Find the peak_magnitude
+ 4.   for ( i ← 0 ; i < n3 ; i ++ ) do
+ 5.     current_magnitude ← |hadamard_coeffs[i]|
+ 6.     if ( current_magnitude > peak_magnitude ) then
+ 7.         peak_magnitude ← current_magnitude
+ 8.         decoded_byte ← i
+ 9.     end
+10.   end
+
+      ▷ Compute the most significant bit of decoded_byte
+11.   if ( hadamard_coeffs[decoded_byte] > 0 ) then
+12.     decoded_byte ← decoded_byte ∨ 0x80
+13.   end
+
+14.   return decoded_byte
+
+
+
+
+                                               37
+3.6    HQC-PKE
+HQC uses a decodable [n1 n′2 , k] code C which can correct at least ∆ errors as well as a
+random double-circulant [2n, n] code with parity-check matrix (In rot(h)). The code C is
+instantiated using concatenated Reed-Muller and Reed-Solomon codes which are described
+                                             n n′
+in Section 3.5. The codewords of C are in F2 1 2 while other vectors are in Fn2 where n is
+the smallest primitive prime greater than n1 n′2 . All computations are made in Fn2 and the
+remaining ℓ = n − n1 n′2 bits are truncated whenever required.
+
+HQC-PKE.Keygen(seedPKE )
+Input: Seed seedPKE
+Output: Encryption key ekPKE , decryption key dkPKE
+
+    ▷ Compute dkPKE and ekPKE seeds
+ 1. (seedPKE.dk , seedPKE.ek ) ← I(seedPKE )
+
+
+    ▷ Compute decryption key dkPKE
+ 2. ctxPKE.dk ← XOF.Init()
+
+ 3.   ctxPKE.dk ← XOF.Absorb(ctxPKE.dk , seedPKE.dk , |seed|)
+ 4.   (ctxPKE.dk , y) ← SampleFixedWeightVect$ (ctxPKE.dk , ω)
+ 5.   (ctxPKE.dk , x) ← SampleFixedWeightVect$ (ctxPKE.dk , ω)
+ 6.   dkPKE ← seedPKE.dk
+
+    ▷ Compute encryption key ekPKE
+ 7. ctxPKE.ek ← XOF.Init()
+
+ 8.   ctxPKE.ek ← XOF.Absorb(ctxPKE.ek , seedPKE.ek , |seed|)
+ 9.   (ctxPKE.ek , h) ← SampleVect(ctxPKE.ek )
+10.   s←x+h·y
+11.   ekPKE ← (seedPKE.ek , s)
+
+12.   return (ekPKE , dkPKE )
+
+
+
+
+                                                  38
+HQC-PKE.Encrypt(ekPKE , m, θ)
+Input: Encryption key ekPKE , message m, randomness θ
+Output: Ciphertext cPKE
+
+    ▷ Parse encryption key ekPKE
+ 1. (seedPKE.ek , s) ← ekPKE
+
+ 2.   ctxPKE.ek ← XOF.Init()
+ 3.   ctxPKE.ek ← XOF.Absorb(ctxPKE.ek , seedPKE.ek , |seed|)
+ 4.   (ctxPKE.ek , h) ← SampleVect(ctxPKE.ek )
+
+    ▷ Compute ciphertext cPKE
+ 5. ctxθ ← XOF.Init()
+
+ 6.   ctxθ ← XOF.Absorb(ctxθ , θ, |seed|)
+ 7.   (ctxθ , r2 ) ← SampleFixedWeightVect(ctxθ , ωr )
+ 8.   (ctxθ , e) ← SampleFixedWeightVect(ctxθ , ωe )
+ 9.   (ctxθ , r1 ) ← SampleFixedWeightVect(ctxθ , ωr )
+10. u ← r1 + h · r2
+11. v ← C.Encode(m) + Truncate(s · r2 + e, ℓ)
+
+12.   cPKE ← (u, v)
+
+13.   return cPKE
+
+
+
+
+                                                  39
+HQC-PKE.Decrypt(dkPKE , cPKE )
+Input: Decryption key dkPKE , ciphertext cPKE
+Output: Message m
+
+    ▷ Recompute y from decryption key dkPKE
+ 1. ctxPKE.dk ← XOF.Init()
+
+ 2.   ctxPKE.dk ← XOF.Absorb(ctxPKE.dk , dkPKE , |seed|)
+ 3.   (ctxPKE.dk , y) ← SampleFixedWeightVect$ (ctxPKE.dk , ω)
+
+    ▷ Parse ciphertext cPKE
+ 4. (u, v) ← cPKE
+
+
+    ▷ Compute plaintext m
+ 5. m ← C.Decode(v − Truncate(u · y, ℓ))
+
+
+ 6.   return m
+
+
+
+Correctness. The correctness of HQC relies on the decoding capability of the code C.
+Specifically, C correctly decodes v − u · y whenever:
+
+                         ω(s · r2 − u · y + e) ≤ ∆
+                         ω((x + h · y) · r2 − (r1 + h · r2 ) · y + e) ≤ ∆
+                         ω(x · r2 − r1 · y + e) ≤ ∆
+
+An analysis of the distribution of the error vector e′ = x · r2 − r1 · y + e and the resulting
+decoding failure rate of the scheme is provided in Section 6.1.
+
+
+
+
+                                                 40
+3.7    HQC-KEM
+HQC-KEM is derived from HQC-PKE using the Fujisaki-Okamoto transformation [19] in-
+stantiated following the HHK framework with implicit rejection [26].
+
+HQC-KEM.Keygen()
+Input: None
+Output: Encapsulation key ekKEM , decapsulation key dkKEM
+
+      ▷ Sample seedKEM
+ 1.   seedKEM ←$ B |seed|
+
+      ▷ Compute seedPKE
+                   |seed|
+ 2.   seedPKE ← B0
+ 3.   ctxKEM ← XOF.Init()
+ 4.   ctxKEM ← XOF.Absorb(ctxKEM , seedKEM || k/8, |seed| + 1)
+ 5.   (ctxKEM , seedPKE ) ← XOF.GetBytes(ctxKEM , seedPKE , |seed|)
+
+    ▷ Compute HQC-PKE keypair
+ 6. (ekPKE , dkPKE ) ← HQC-PKE.Keygen(seedPKE )
+
+
+      ▷ Compute HQC-KEM keypair
+ 7.   ekKEM ← ekPKE
+ 8.   dkKEM ← seedKEM
+
+ 9.   return (ekKEM , dkKEM )
+
+
+
+
+                                                 41
+HQC-KEM.Encaps(ekKEM )
+Input: Encapsulation key ekKEM
+Output: Shared secret key K, ciphertext cKEM
+
+     ▷ Sample message m and salt
+1.   m ←$ B ⌈k/8⌉
+2.   salt ←$ B |salt|
+
+   ▷ Compute shared key K and ciphertext cKEM
+3. (K, θ) ← G(H(ekKEM )∥m∥salt)
+
+4.   cPKE ← HQC-PKE.Encrypt(ekKEM , m, θ)
+5.   cKEM ← (cPKE , salt)
+
+6.   return (K, cKEM )
+
+
+
+
+                                            42
+HQC-KEM.Decaps(dkKEM , cKEM )
+Input: Decapsulation key dkKEM , ciphertext cKEM
+Output: Shared secret key K ′
+
+      ▷ Recompute (ekPKE , dkPKE )
+                    |seed|
+ 1.   seedPKE ← B0
+ 2.   ctxKEM ← XOF.Init()
+ 3.   ctxKEM ← XOF.Absorb(ctxKEM , dkKEM || k/8, |seed| + 1)
+ 4.   (ctxKEM , seedPKE ) ← XOF.GetBytes(ctxKEM , seedPKE , |seed|)
+ 5.   (ekPKE , dkPKE ) ← HQC-PKE.Keygen(seedPKE )
+
+      ▷ Compute σ
+ 6.   (ctxKEM , σ) ← XOF.GetBytes(ctxKEM , σ, ⌈k/8⌉)
+
+    ▷ Parse ciphertext cKEM
+ 7. (cPKE , salt) ← cKEM
+
+
+    ▷ Compute message m′
+ 8. m′ ← HQC-PKE.Decrypt(dkPKE , cPKE )
+
+
+      ▷ Compute shared key K ′ and ciphertext c′KEM
+ 9. (K ′ , θ′ ) ← G(H(ekPKE )∥m′ ∥salt)
+10. c′PKE ← HQC-PKE.Encrypt(ekPKE , m′ , θ ′ )
+
+11.   c′KEM ← (c′PKE , salt)
+
+    ▷ Compute rejection key K̄
+12. K̄ ← J(H(ekPKE )∥σ∥cKEM )
+
+13. if m′ = ⊥ or c′KEM ̸= cKEM
+
+14.   K ′ ← K̄
+15. endif
+
+
+16.   return K ′
+
+
+
+
+                                                 43
+4     Parameters and Sizes
+This section provides parameters sets for HQC and resulting ciphertext and key sizes. For
+each parameter set, the parameters are chosen based on the minimal workfactor of the best
+known attacks (see Section 6.3 for more details).
+
+4.1    Parameter sets
+The main parameters of HQC are given in Table 8 where n1 denote the length of the
+shortened Reed-Solomon code and n2 denote the length of the duplicated Reed-Muller code
+so that the length of the concatenated code C is n1 n′2 , its dimension is k and its decoding
+failure rate (DFR) is adjusted for each security level. The parameter n denotes the length of
+the ambient space namely the smallest primitive prime greater than n1 n′2 . The parameters
+ω, ωr and ωe denote the weight of the vectors (x, y), (r1 , r2 ) and e respectively. Additional
+parameters for shortened Reed-Solomon and duplicated Reed-Muller related parameters are
+given in Tables 6 and 7 respectively.
+
+    Instance     Security    n1     n2         n       k         ω       ωr = ωe    DFR
+      HQC-1      NIST-1      46     48      17 669    128        67         76     < 2−127
+      HQC-3      NIST-3      56     80      35 851    192        101       114     < 2−192
+      HQC-5      NIST-5      90     80      57 637    256        132       150     < 2−256
+
+                             Table 8: Parameter sets for HQC
+
+
+
+4.2    Ciphertext and key sizes
+The encapsulation key ekKEM has size |ekKEM | = |seed| + ⌈n/8⌉ while the decapsulation
+key dkKEM has size |dkKEM | = |seed|. The ciphertext cKEM has size |cKEM | = ⌈n/8⌉ +
+⌈(n1 n′2 )/8⌉ + |salt| while the shared key K has size |K|. The seeds, salt and shared key have
+size |seed| = 32 B, |salt| = 16 B, |K| = 32 B respectively. The resulting sizes are given in
+bytes in Table 9.
+
+         Instance       Security         |ekKEM |     |dkKEM |         |cKEM |     |K|
+         HQC-1           NIST-1          2 241          32             4 433       32
+         HQC-3           NIST-3          4 514          32             8 978       32
+         HQC-5           NIST-5          7 237          32             14 421      32
+
+Table 9: HQC keypair (ekKEM , dkKEM ), ciphertext cKEM and shared key K sizes (in Bytes)
+
+
+
+                                               44
+5     Performance Analysis
+This section provides performance measurements of our HQC.KEM implementations.
+
+Benchmark platform. Benchmarks were performed on a machine running Ubuntu 22.04.2
+LTS with 32 GB of memory and an Intel® Core™ i7-11850H CPU @ 2.50GHz. For all
+experiments, Hyper-Threading and Turbo Boost features were disabled. Implementations
+were compiled using gcc (version 15.2.0). For each parameter set, the results have been
+obtained by computing the mean over 1000 random instances. In order to minimize any
+bias from background tasks running on the benchmark platform, each instance have been
+repeated 100 times and averaged.
+
+Constant time. The optimized implementation has been implemented in constant time
+hence it is expected that it does not leak any sensitive data whenever compiled on the afore-
+mentioned benchmark platform with the compiler and compiler flags mentioned hereafter.
+
+5.1    Reference implementation
+The performances of our reference implementation on the aforementioned benchmark plat-
+form are given in Table 10. The reference implementation is written in C and have been
+compiled using the flags -O3 -std=c99 -funroll-all-loops -pedantic -Wall -Wextra.
+
+
+                       Instance     KeyGen         Encaps     Decaps
+                       HQC-1          5 010        10 014     20 280
+                       HQC-3         15 156        30 288     60 915
+                       HQC-5         37 468        74 080    148 929
+
+      Table 10: Performances (in kiloCycles) of the reference implementation of HQC
+
+
+
+
+5.2    Optimized implementation
+The performances of our optimized implementation on the aforementioned benchmark plat-
+form are given in Table 11. Our optimized implementation leverages AVX2 instructions and
+have been compiled using the flags -O3 -std=c99 -funroll-all-loops -mavx -mavx2 -
+mpclmul -pedantic -Wall -Wextra.
+
+
+
+
+                                              45
+                        Instance        KeyGen          Encaps         Decaps
+                         HQC-1             75             152            375
+                         HQC-3             175            349            812
+                         HQC-5             355            712           1 624
+
+      Table 11: Performance (in kiloCycles) of the optimized implementation of HQC
+
+
+
+5.3     Known Answer Test values
+Known Answer Test (KAT) values have been generated using the script provided by the
+NIST. In addition, examples with intermediate values are also provided. One should note
+that one can generate the aforementioned test files using respectively the kat and verbose
+modes of our implementation. The procedure to follow in order to do so is detailed in the
+technical documentation.
+
+
+6       Security Analysis
+6.1     Decoding Failure Rate analysis
+This section analyzes the Decoding Failure Rate (DFR) of HQC, i.e. the probability that
+the error vector e′ = x · r2 − r1 · y + e is not corrected by the public concatenated code. It is
+organized in two parts. Sections 6.1.1 to 6.1.3 recall the original HQC’s DFR analysis: the
+coordinates of e′ are modeled as independent Bernoulli variables, i.e. as a binary symmetric
+channel (Section 6.1.1, Model 1); the DFR of the inner duplicated Reed-Muller code is
+upper bounded by a union bound over its codewords (Section 6.1.2); and the DFR of the
+concatenated code follows by a binomial argument over the inner blocks (Section 6.1.3).
+Simulations show that this first approach is conservative. Section 6.1.4 then presents a
+finer modeling introduced in [11] (Model 2), which keeps the exact weight of the integer
+products Z(x) · Z(r2 ) and Z(r1 ) · Z(y) and takes the dependence between the inner blocks
+into account exactly. This refined modeling is validated by simulations on the whole range
+of weights that can be observed. The DFR reported in Table 8 are based on Model 2.
+Finally, Section 6.1.5 shows that the deterministic tie-breaking rule used in dRM.Decode is
+covered by both analyses.
+
+6.1.1    Analysis of the error vector distribution (Model 1)
+We provide a precise analysis of the error distribution approximation following [5]. We first
+compute exactly the probability distribution of each fixed coordinate e′k of the error vector
+
+                            e′ = x · r2 − r1 · y + e = (e′0 , . . . e′n−1 ).
+
+
+                                                  46
+We obtain that every coordinate e′k is Bernoulli distributed with parameter p⋆ = P [e′k = 1]
+given by Proposition 6.1.2.
+
+    To compute decoding error probabilities, we will then need the probability distribution
+of the weight of the error vector e′ restricted to given sets of coordinates that correspond
+to codeword supports. We will make the simplifying assumption that the coordinates e′k
+of e′ are independent variables, which will let us work with the binomial distribution of
+parameter p⋆ for the weight distributions of e′ . In other words, we model the error vector
+as a binary symmetric channel with parameter p⋆ . This working assumption is justified
+by remarking that, in the high weight regime relevant to us, since the component vectors
+x, y, e have fixed weights, the probability that a given coordinate e′k takes the value 1
+conditioned on abnormally many others equaling 1 can realistically only be ≤ p⋆ . We
+support this modeling of the otherwise intractable weight distribution of e′ by extensive
+simulations. These simulations back up our assumption that our computations of decoding
+error probabilities and DFRs can only be upper bounds on their real values.
+
+    The vectors x, y, r1 , r2 , e have been taken uniformly random and independently chosen
+among vectors of weight ω, ωr and ωe . We first evaluate the distributions of the products
+x · r2 and r1 · y.
+Proposition 6.1.1. Let x = (x0 , . . . xn−1 ) be a random vector chosen uniformly among all
+binary vectors of weight ω and let r = (r0 , . . . , rn−1 ) be a random vector chosen uniformly
+among all vectors of weight ωr and independently of x. Then, denoting z = x · r, we have
+that for every k ∈ {0, . . . n − 1}, the k-th coordinate zk of z is Bernoulli distributed with
+parameter p̃ = P (zk = 1) equal to:
+                                                                               
+                  1          X                                   n    n−ℓ     n−ω
+          p̃ = n n                 Cℓ     where        Cℓ =                        .
+                ω ωr
+                                                                  ℓ   ω − ℓ ωr − ℓ
+                       1⩽ℓ⩽min(ω,ωr )
+                           ℓ odd
+
+Proof. The total number of ordered pairs (x, r) is ωn ωnr . Among those, we need to count
+                                                      
+
+how many are such that zk = 1. We note that
+                                           X
+                                  zk =             xi rj .
+                                          i+j=k mod n
+                                           0≤i,j≤n−1
+
+We need therefore to count the number of couples (x, r) such that we have xi rk−i = 1 an
+odd number of times when i ranges over {0, . . . , n − 1} (and k − i is understood modulo
+n). Let us count the number Cℓ of couples (x, r) such that xi rk−i = 1 exactly   ℓ times. For
+ℓ > min(ω, ωr ) we clearly have Cℓ = 0. For ℓ ≤ min(ω, ωr ) we have nℓ choices for the
+                                                                            
+
+set of coordinates i such that xi = rk−i = 1, then ω−ℓ n−ℓ
+                                                             remaining choices for the set of
+                                                           
+
+coordinates i such that xi = 1 and rk−i = 0, and finally ωr −ℓ remaining choices for the set
+                                                           n−ω
+                                                               
+
+of coordinates i such that xi = 0 and rk−i = 1. Hence Cℓ = nℓ ω−ℓ              . The formula
+                                                                   n−ℓ n−ω 
+                                                                         ωr −ℓ
+for p̃ follows.
+
+                                              47
+    Let x, y (respectively r1 , r2 ) be independent random vectors chosen uniformly among
+all binary vectors of weight ω (respectively ωr ). By independence of (x, r2 ) with (y, r1 ), the
+k-th coordinates of x · r2 and of r1 · y are independent, and they are Bernoulli distributed
+with parameter p̃ by Proposition 6.1.1. Therefore their modulo 2 sum t = x · r2 − r1 · y is
+Bernoulli distributed with:
+                                 (
+                                    Pr[tk = 1] = 2p̃(1 − p̃),
+                                                                                              (1)
+                                    Pr[tk = 0] = (1 − p̃)2 + p̃2 .
+Finally, by adding modulo 2 coordinate-wise the two independent vectors e and t, we obtain
+the distribution of the coordinates of the error vector e′ = x · r2 − r1 · y + e.
+Proposition 6.1.2. Let x, y,r1 , r2 , e be independent random vectors with uniform distribu-
+tions among vectors of fixed weight ω for x, y, among vectors of weight ωr for r1 , r2 , and
+among vectors of weight ωe for e. Let e′ = x · r2 − r1 · y + e = (e′0 , . . . , e′n−1 ). Then for any
+k = 0 . . . n − 1, the coordinate e′k has distribution:
+                     (
+                       Pr[e′k = 1] = 2p̃(1 − p̃)(1 − ωne ) + ((1 − p̃)2 + p̃2 ) ωne ,
+                                                                                                   (2)
+                       Pr[e′k = 0] = ((1 − p̃)2 + p̃2 ) (1 − ωne ) + 2p̃(1 − p̃) ωne .
+
+Proposition 6.1.2 gives us the probability that√        a coordinate of the error vector e′ is 1. In our
+simulations, which occur in the regime ω = α n with constant α, we make the simplifying
+assumption that the coordinates of e′ are independent, meaning that the weight of e′ follows
+a binomial distribution of parameter p⋆ , where p⋆ is defined as in Equation (2): p⋆ =
+2p̃(1 − p̃)(1 − ωne ) + ((1 − p̃)2 + p̃2 ) ωne . The actual error satisfies ω(e′ ) ≤ min(2ωωr + ωe , n);
+under the independence assumption its weight is approximated by Binomial(n, p⋆ ), i.e. for
+0 ≤ d ≤ n,                                           
+                                                      n
+                                       ′
+                               Pr[ω(e ) = d] =           (p⋆ )d (1 − p⋆ )(n−d) .                     (3)
+                                                      d
+Simulation results. We provide simulations of the distribution of the weight of the error
+vector together with the distribution of the associated binomial law of parameter p⋆ . These
+simulations show that error vectors are more likely to have a weight close to the mean than
+predicted by the binomial distribution, and that on the contrary the error is less likely to be
+of large weight than if it were binomially distributed. This is illustrated on the parameter
+set corresponding to HQC-1. For cryptographic purposes we are mainly interested by very
+small DFR and large weight occurrences which are more likely to induce decoding errors.
+These tables show that the probability of obtaining a large weight is close but smaller
+for the error weight distribution of e′ rather than for the binomial approximation. This
+supports our model and the fact that computing the decoding failure probability with
+this binomial approximation permits to obtain an upper bound on the real DFR. This is
+confirmed hereafter by simulations with real weight parameters (but smaller lengths).
+
+We consider the HQC-1 parameter set for which we simulate the error distribution versus
+the binomial approximation together with the probability of obtaining large error weights.
+
+                                                  48
+We computed vectors of length n and then truncated the last ℓ = n − n1 n′2 bits before
+measuring the Hamming weight of the vectors.
+
+
+                   Parameter set         ω       ωe = ωr           n             n1 n′2          p⋆
+                   HQC-1                 67        76            17 669      17 664            0.3449
+                                Table 12: Probability p⋆ for HQC-1 parameter set
+
+
+Simulation results are shown in Figure 3. We computed the weights such that 0.1%, 0.01%
+and 0.001% of the vectors are of weight greater than this value, to study how often extreme
+weight values occur. Results are presented in Table 13.
+
+                 8×106
+                                                                                          HQC vectors
+                 7×106                                                            Binomial vectors
+
+
+                 6×106
+
+
+                 5×106
+
+
+
+    Occurences
+                 4×106
+
+
+                 3×106
+
+
+                 2×106
+
+
+                 1×106
+
+
+                    0
+                         5900     5950    6000     6050         6100      6150       6200        6250   6300
+
+                                                               Weight
+
+Figure 3: Comparison between error e′ generated using HQC-1 parameter set and its bino-
+mial approximation. 1 billion samples were generated for both distributions.
+
+
+
+
+                                                          49
+                                                    0.1%    0.01%   0.001%
+                 Error vectors                      6 261   6 297   6 330
+                 Binomial approximation             6 289   6 328   6 372
+
+Table 13: Weights exceeded by 0.1%, 0.01% and 0.001% of the vectors for HQC-1. Simulated
+error vectors computed from 108 samples and binomial approximation computed exactly.
+
+6.1.2   Upper bound for the DFR of the RM code
+One can only obtain an exact decoding probability formula for the Reed-Solomon codes as
+for Reed-Muller codes we consider a maximum-likelihood decoding for which there is no
+exact formula. We provide an upper bound on the DFR in that case.
+Proposition 6.1.3 (Simple Upper Bound for the DFR of the RM code). Let p be the
+transition probability of the binary symmetric channel. Then the DFR of a duplicated Reed-
+Muller code of dimension 8 and minimal distance di can be upper bounded by:
+                                         di   
+                                         X    di j
+                                pi = 255          p (1 − p)di −j
+                                               j
+                                         j=di /2
+
+Proof. For any linear code C of length n, when transmitting a codeword c, the probability
+that the channel makes the received word y at least as close to a word c′ = c + x as c (for
+x a non-zero word of C and ω(x) the weight of x) is:
+                                X ω(x)
+                                             pj (1 − p)ω(x)−j .
+                                         j
+                              j⩾ω(x)/2
+
+By the union bound applied on the different non-zero codewords x of C, we obtain that the
+probability of a decryption failure can thus be upper bounded by:
+                             X       X ω(x)
+                                                  pj (1 − p)ω(x)−j .
+                           x∈C,x̸=0
+                                             j
+                                  j⩾ω(x)/2
+
+There are 255 non-zero words in a [128,8,64] Reed-Muller code, 254 of weight 64 and one
+of weight 128. The contribution of the weight 128 vector is smaller than the weight 64
+vectors, hence by applying the previous bound to duplicated Reed-Muller codes we obtain
+the result.
+
+Better upper bound for the DFR of the RM code. The previous simple bound
+pessimistically assumes that decoding fails when more than one codeword minimizes the
+distance to the received vector. The following bound improves the previous one by taking
+into account the fact that decoding still succeeds with probability exactly 1/2 when exactly
+two codewords minimize the distance to the received vector, whatever the tie-breaking rule
+of the decoder (see Lemma 6.2 below).
+
+                                                   50
+Proposition 6.1.4 (Improved Upper Bound for the DFR of the internal code). Let p be
+the transition probability of the binary symmetric channel. Then the DFR of a duplicated
+Reed-Muller code of dimension 8, minimal distance di and length n = 2di can be upper
+bounded by:
+                                        Xn
+                                  pi =      Aω pω (1 − p)n−ω
+                                      ω=di /2
+
+where
+                  "                                     di              
+                    n 1      di      di                       X          di   di
+         Aω = min     , 255                  + 255                                 +
+                    ω 2     di /2 ω − di /2                              j   ω−j
+                                                            j=di /2+1
+                              di /2    3            #
+                           1 255 X di /2         di /2
+                                                            .
+                           2 2 j=0      j     ω − di + j
+Proof. Let E be the decoding error event. Let e be the error vector.
+   • Let A be the event where the closest non-zero codeword c to the error is such that
+     d(e, c) = d(e, 0) = ω(e).
+   • Let B be the event where the closest non-zero codeword c to the error vector is such
+     that d(e, c) < ω(e).
+   • Let A′ ⊂ A be the event where the closest non-zero codeword c to the error vector
+     is such that d(e, c) = ω(e) and such a vector is unique, meaning that for every
+     c′ ∈ C, c′ ̸= c, c′ ̸= 0, we have d(e, c′ ) > ω(e).
+   • Finally, let A′′ be the event that is the complement of A′ in A, meaning the event
+     where the closest non-zero codeword c to the error is at distance |e| from e, and there
+     exists at least one codeword c′ , c′ ̸= c, c′ ̸= 0, such that d(e, c′ ) = d(e, c) = ω(e).
+    The probability space is partitioned as Ω = A ∪ B ∪ C = A′ ∪ A′′ ∪ B ∪ C, where C
+is the complement of A ∪ B. When C occurs, the decoder always decodes correctly, i.e.
+P (E|C) = 0. We therefore write:
+                 P (E) = P (E|A′ )P (A′ ) + P (E|A′′ )P (A′′ ) + P (E|B)P (B)
+    When the event A′ occurs, exactly two codewords are at minimal distance from the
+received word and the decoder is correct with probability exactly 1/2, whatever its tie-
+breaking rule, by Lemma 6.2 below; i.e. P (E|A′ ) = 1/2. We have P (E|B) = 1 and writing
+P (E|A′′ ) ⩽ 1, we have:
+                               1
+                      P (Eω ) ⩽ P (A′ω ) + P (A′′ω ) + P (Bω )
+                               2
+                               1                         1
+                              = (P (A′ω ) + P (A′′ω )) + P (A′′ω ) + P (Bω )
+                               2                         2
+                               1           1
+                      P (Eω ) ⩽ P (Aω ) + P (A′′ω ) + P (Bω )                        (4)
+                               2           2
+
+                                                51
+where for X = A, A′ , A′′ , E, the event Xω signifies the intersection of the event X with the
+event “ω(e) = ω”. Now we have the following union bounds over the codewords of weight
+di , which are the only ones that can contribute when ω < di (the all-one codeword satisfies
+d(e, 1) ⩽ ω(e) only when ω(e) ⩾ di ):
+                                                di             
+                                                X          di  di
+                         P (Bω ) ⩽ 255                             pω (1 − p)n−ω            (5)
+                                                           j  ω−j
+                                              j=di /2+1
+
+with n = 2di the length of the inner code, and where we use the convention that a binomial
+coefficient kℓ = 0 whenever k < 0 or k > ℓ.
+                                                   
+                                        di       di
+                       P (Aω ) ⩽ 255                    pω (1 − p)n−ω                   (6)
+                                       di /2 ω − di /2
+and it remains to find an upper bound on P (A′′ ). We have:
+                                             X
+                                  P (A′′ ) ⩽   P (Ac,c′ )
+                                                           c,c′
+
+where the sum is over pairs of distinct non-zero codewords and where:
+
+                                  Ac,c′ = {d(e, c) = d(e, c′ ) = ω(e)}
+
+   This event is equivalent to the error meeting the supports of c and c′ on exactly half
+their coordinates. All codewords except the all-one vector have weight di , and any two
+codewords of weight di either have non-intersecting supports or intersect in exactly di /2
+positions. When ω < di , only pairs of weight-di codewords with intersecting supports
+contribute to Ac,c′ : two complementary codewords, or a codeword and the all-one vector,
+can both be at distance ω(e) from e only when ω(e) = di . For a pair of weight-di codewords
+with intersecting supports we have:
+                                        di /2      3                
+                                        X      di /2           di /2
+                        P (Aωc,c′ ) =                                   pω (1 − p)n−ω .
+                                        j=0
+                                                  j         ω − di + j
+
+Hence,
+                                            di /2    3              
+                        X                  255 X di /2         di /2
+          P (A′′ω ) ⩽        P (Ac,c′ ) ⩽                                 pω (1 − p)n−ω .   (7)
+                        c,c′
+                                            2  j=0
+                                                      j     ω − d  i + j
+
+Plugging (6), (5) and (7) into (4) we obtain the result for ω < di .
+
+It remains to deal with ω ⩾ di , for which the all-one codeword and the complementary
+pairs are not covered by (5)–(7). For such ω the sum of the three terms inside the minimum
+defining Aω exceeds ωn , so that Aω = ωn and the bound reduces to the trivial P (Eω ) ⩽
+
+                                                           52
+P (ω(e) = ω). Indeed, writing S+ = j>di /2 dji ω−j      and S− = j<di /2 dji ω−j    , the map
+                                     P           di              P          di 
+
+j 7→ ω − j sends {j < di /2} injectively into {j > di /2} when ω ⩾ di , so S− ⩽ S+ and, by
+Vandermonde’s identity,
+                                                               
+     n                    di        di                   di         di
+         = S+ + S− +                        ⩽ 2S+ +
+     ω                  di /2 ω − di /2                 di /2 ω − di /2
+                                                                                   
+                                                2 1           di       di
+                                            ⩽          255                    + 255S+ .
+                                               255 2         di /2 ω − di /2
+
+Hence the all-one codeword and the complementary pairs need no separate treatment, and
+the formula holds for every ω.
+
+   The previous formula permits to obtain an upper bound on the DFR of the internal
+code. When the error rate gets smaller, the bound becomes closer to the real value of the
+DFR. For cryptographic parameters the approximation is less precise, which means that
+the DFR obtained will be conservative compared to what happens in practice.
+
+Simulation results. We performed simulations to compare the real decryption failure rate
+with the theoretical one from Proposition 6.1.4 for [384, 8, 192] and [640, 8, 320] duplicated
+Reed-Muller codes using the p⋆ values from provided parameter sets (Table 14).
+
+   Security level       p⋆         RM code            DFR (Prop. 6.1.4)   Observed DFR
+        NIST-1        0.3449     [384, 8, 192]                  -9.82          -10.05
+        NIST-3        0.3636     [640, 8, 320]                 -13.65          -13.88
+        NIST-5        0.3750     [640, 8, 320]                 -10.72          -10.88
+
+Table 14: Comparison between the observed Decryption Failure Rate and the formula from
+Proposition 6.1.4. Results are presented as log2 (DFR).
+
+
+
+6.1.3    DFR of the concatenated code (Model 1)
+Using the upper bound pi on the DFR of the Reed-Muller codes given in Section 6.1.2, one
+can deduce the DFR of the concatenated code used in HQC.
+Theorem 6.1 (DFR of the concatenated code). Under Model 1, let pi be any upper bound
+on the DFR of the internal code (Proposition 6.1.3 or 6.1.4). The DFR of the concatenated
+code using a Reed-Solomon code [n1 , k1 , d1 ]F256 as the external code and a duplicated Reed-
+Muller code as the internal code can be upper bounded by:
+                                   n1  
+                                   X   n1
+                                                 pli (1 − pi )n1 −l
+                                  l=t1 +1
+                                            l
+
+                                                 53
+where d1 = 2t1 + 1.
+Proof. Under Model 1, the inner blocks see independent errors. With a randomized tie-
+breaking the inner decoding failures are therefore independent events, each of probability
+at most pi , and the bounded-distance decoder of the Reed-Solomon code fails if and only
+if more than t1 inner blocks fail. The binomial tail is increasing in pi . Section 6.1.5 covers
+the deterministic tie-breaking of dRM.Decode.
+
+Simulation results. In Figure 4, we tested the DFR of the concatenated codes against
+both symmetric binary channels and HQC vectors, and compared the results with the
+theoretical value obtained using Proposition 6.1.3 and Theorem 6.1.
+
+
+                                        HQC decoding failure rate
+
+                 0
+                                                                          Theoretical
+                 -2
+                                                                          Binomial vectors
+                 -4                                                       HQC vectors
+
+                 -6
+
+
+    log2(DFR)
+                 -8
+
+                -10
+
+                -12
+
+                -14
+
+                -16
+
+                -18
+                      32          33                 34              35                 36
+
+                                       Reed-Solomon code length n1
+
+
+
+Figure 4: Comparison between the DFR from Theorem 6.1 (Theoretical, with the bound of
+Proposition 6.1.3) and the actual DFR of concatenated codes against approximation by a
+binary symmetric channel (Binomial) and against HQC error vectors (HQC). The horizontal
+axis represents n1 , the Reed-Solomon codeword length. The simulated parameters are
+derived from the HQC-1 parameter set (ω = 67, ωr = ωe = 76), a duplicated [384, 8, 192]
+Reed-Muller inner code and a [n1 , 16] Reed-Solomon outer code.
+
+
+
+
+                                                54
+6.1.4   Correlated model (Model 2) and the fundamental decoding domain
+A refinement of the long-standing simplifying assumption that the coordinates of the error
+vector e′ = x · r2 − r1 · y + e behave as independent and identically distributed variables
+(Model 1) was proposed in [11]. This refinement (Model 2) features two independent im-
+provements: it captures a weight constraint observable by lifting the polynomial products
+to the ring of integers, and it describes the set of correctable errors of the concatenated
+code through its fundamental decoding domain [15]. This subsection recalls Model 2 from
+[11] along with the resulting weight distribution of HQC errors and DFR bound.
+
+Models. Let Z(x), Z(r2 ) be the liftings of x, r2 to Z[X]/(X n − 1). The k-th coefficient of
+Z(x) · Z(r2 ) is a sum of ω coordinates of Z(r2 ) drawn without replacement, hence follows
+                                                  n −1
+the hypergeometric distribution hj = ωj ωn−ω             , 0 ≤ j ≤ min(ω, ωr ). The probability
+                                         
+                                            r −j   ωr
+p̃ = j odd hj that a coordinate of x · r2 equals 1, and the probability p⋆ that a coordinate
+     P
+of e′ equals 1, are the ones of Propositions 6.1.1 and 6.1.2.
+
+Definition 6.1.1 (Model 1: independence assumption). The model 1 assumes that e′ ∼
+Bernouilli(p⋆ )n .
+
+Definition 6.1.2 (Model 2: correlated-hypergeometric assumption). Let tZ1 = (tZ1,0 , . . . , tZ1,n−1 )
+and tZ2 = (tZ2,0 , . . . , tZ2,n−1 ) be two independent integer vectors of Zn , each sampled from
+Hypergeometric(n, ω, ωr )n conditioned on i tZ1,i = i tZ2,i = ω ωr ; these vectors model the
+                                                   P        P
+integer products Z(x) · Z(r2 ) and Z(r1 ) · Z(y). Let t1 , t2 ∈ Fn2 be the coordinate-wise reduc-
+tions modulo 2, tj = tZj mod 2, which model the binary products x · r2 and r1 · y, and let
+  $
+e ← Rωe . The model 2 models the HQC error as e′ = t1 + t2 + e.
+One should note that t1 , t2 , tZ1 , tZ2 denote the aforementioned vectors, while the scalar t1
+denotes the error-correcting capacity of the RS code hence the two notations are unrelated.
+
+The two models have the same coordinate marginals up to the O(1/n) perturbation induced
+by the sum constraint (which is why the mean of Model 2 in Table   P 15     is marginally larger
+than n1 n2 p ). They differ in the correlations: the constraint i tj,i = ω ωr is exact for
+            ′ ⋆                                                         Z
+
+the actual products, since (Z(x) · Z(r2 ))(1) = ω ωr , and it makes the integer coefficients
+slightly negatively correlated. Model 2 reproduces this correlation and the exact parity of
+ω(x · r2 ), while Model 1 ignores both. The effect on the weight is of first order. For HQC-1,
+the variance of ω(x · r2 ) is 3035.4 under Model 1, 1403.3 under Model 2 and 1403.7 in
+simulations (108 samples). Model 2 thus predicts lighter tails for ω(e′ ) and a smaller DFR,
+and explains why Model 1 was observed to be conservative (Section 6.1.1).
+
+Analysis of the error vector distribution (Model 2). Under Model 2, e′ and its
+truncation to n1 n′2 coordinates are radially symmetric. All vectors of a given weight are
+equally likely [11, Lemmas 2, 3] hence the model is entirely described by weight distributions,
+obtained in three steps.
+
+                                                55
+Weight of ti . Following [42], let H(z) = j hj z j and O(z), E(z) its odd and even parts.
+                                         P
+Counting integer vectors with m odd coordinates and sum s = ω ωr gives
+                                           s
+                                          n [z ] O(z)m E(z)n−m
+                                                                                     (8)
+                                      
+                        Pr ω(ti ) = m =                          ,
+                                          m         [z s ] H(z)n
+
+which is the binomial distribution of Model 1 multiplied by a correction factor accounting
+for the sum constraint [11, Equation (5)]. Numerically, after the change of variable z 7→ eτ z
+with τ chosen so that the tilted mean equals s, each coefficient [z s ] becomes the probability
+that a sum of n independent variables equals its mean, which is computed accurately in dou-
+ble precision by FFT (multi-precision arithmetic [11] or a saddle-point approximation [35]
+can also be used).
+Sums. If a, b are independent, radially symmetric, of weights a and b, the size i of the
+intersection of their supports is hypergeometric, so that ω(a + b) = a + b − 2i with
+                                               −1
+                                         a n−a n
+                                Pr(i) =                 .
+                                         i   b−i   b
+
+Applied to t1 + t2 , then to (t1 + t2 ) + e with ω(e) = ωe , this gives the weight distribution
+of e′ [11, Proposition 1].
+Truncation. With ℓ = n − n1 n′2 ,
+                              X n1 n′           −1
+                                                ℓ   n
+                 ′                        2
+                                                         Pr ω(e′ ) = W   [11, Lemma 3].
+                                                                      
+Pr ω(Truncate(e , ℓ)) = u =
+                               W
+                                      u       W −u W
+
+Table 15 and Figure 5 compare both models with simulations for HQC parameters. Model 2
+matches the simulations in variance and in the tails (its mean is marginally larger than the
+exact mean n1 n′2 p⋆ , which is conservative), whereas Model 1 overestimates the variance. The
+same holds in the tails: for HQC-1 as the error vectors are 6261, 6295, 6325 in simulations,
+6262, 6296, 6326 under Model 2 and 6289, 6329, 6363 under Model 1.
+
+
+
+
+                                               56
+        Instance     Model/Simulation       Mean       Variance     DKL (bit)
+                     Simulation            6 092.9      2 980.9         –
+         HQC-1       Model 1               6 092.9      3 991.3     2.80 · 10−2
+                     Model 2               6 093.1      2 980.9     1.3 · 10−5
+                     Simulation            13 030.2     6 540.0         –
+         HQC-3       Model 1               13 030.2     8 292.9     1.88 · 10−2
+                     Model 2               13 030.4     6 539.6     1.0 · 10−5
+                     Simulation            21 598.5    10 980.5         –
+         HQC-5       Model 1               21 598.5    13 499.6     1.44 · 10−2
+                     Model 2               21 598.6    10 980.7     1.0 · 10−5
+
+Table 15: Weight of the truncated error using parameters from Table 8. Simulations com-
+puted from 108 samples per parameter set and compared with respect to Models 1 and 2.
+DKL is the Kullback–Leibler divergence of the empirical distribution from the model.
+
+
+
+
+                                          57
+                                �������� � ������ � � ��� � � ��� �������� � ������ � � ���� � � ���� �������� � ������ � � ���� � � ����
+                                                          �                                   �                                   �
+
+
+                          � �
+
+
+
+
+         �����������  � ��
+
+
+
+
+                      � ��
+                                  ����       ����     ����             ����� ����� �����                �����       �����     �����
+                                         ������������                      ������������                          ������������
+
+                          � �
+
+
+
+
+         �������������������
+                      � ��
+
+
+
+
+                      � ��
+                                  ����       ����     ����             ����� ����� �����                �����       �����     �����
+                                         ������������                      ������������                          ������������
+
+                                              �������            �������           �����������           ���������� � � � ��
+                                                                                                                      ��   �
+
+
+
+
+Figure 5: Weight distribution of the truncated error under Models 1 and 2 and in simulations
+(N = 108 samples per parameter set). Top: probabilities. Bottom: absolute
+                                                                        p difference with
+the simulations; the grey line is the Monte-Carlo standard deviation P (1 − P )/N . As
+in [11, Figure 2], both vertical axes are cut at 2−24 and the horizontal range is the one
+where Model 1 exceeds 2−24 .
+
+
+
+
+                                                                            58
+Fundamental decoding domain. Assuming, as in [11], that the decoder of the concate-
+nated code C is translation invariant, decryption succeeds if and only if the truncated error
+lies in the fundamental decoding
+                               P domain FC = {v′ : C.Decode(v) = 0}. For a radially sym-
+metric error, the DFR is thus u Pr[ω(Truncate(e , ℓ)) = u] DFR(u), where ℓ = n − n1 n′2 is
+the number of truncated coordinates and DFR(u) is the proportion of weight-u vectors out-
+side FC . Let Aj be the quantity Aω of Proposition 6.1.4 for ω = j, which is an upper bound
+on the expected number of weight-j patterns not decoded by the inner code (because         of
+the factors 1/2 accounting for two-way ties, Aj need not be an integer), U (X) = j Aj X j
+                                                                                    P
+                     ′
+and L(X) = j nj2 − Aj X j . Counting the weight-u errors for which more than t1 inner
+              P            
+
+blocks may fail (with d1 = 2t1 + 1) gives [35, Theorem 4.7], [11, Proposition 2]
+          n1 n′2                                   n1
+                                       n1 n′2 −1 X
+                                                       
+          X                                              n1
+  DFR ≤                        ′
+            Pr ω(Truncate(e , ℓ)) = u                       [X u ] U (X)λ L(X)n1 −λ .    (9)
+        u=0
+                                         u       λ=t +1
+                                                         λ
+                                                       1
+
+
+Unlike Theorem 6.1, this bound takes the dependence between the n1 blocks into account
+exactly. When the binomial weight distribution of Model 1 is plugged into (9), one recovers
+exactly the bound of Theorem 6.1 with the pi of Proposition 6.1.4, the only change is the
+error model.
+
+DFR of the concatenated code (Model 2). The DFR of HQC reported in Tables 8
+and 16 are based on this refined DFR analysis and are obtained in two steps. Firstly, the
+weight distribution of the truncated error is computed under Model 2 as described above
+(Equation (8), sums and truncation); secondly, it is combined with Equation (9), where the
+numbers Aj are given by Proposition 6.1.4.
+
+                              Instance     Security        DFR
+                              HQC-1        NIST-1          2−127.9
+                              HQC-3        NIST-3          2−196.4
+                              HQC-5        NIST-5          2−257.0
+
+         Table 16: DFR of HQC under Model 2 using parameters from Table 8.
+
+
+Related works. Three independent and concurrent works [11, 35, 2] revisited the DFR
+analysis of HQC. They follow different approaches namely [11] introduces Model 2 and the
+fundamental decoding domain, [35] computes the exact variance of the syndrome weight
+in quasi-cyclic codes and uses a Gaussian approximation, and [2] relies on observed failure
+rates of the inner decoder. Nonetheless, they converge to the same conclusion: the initial
+DFR analysis (Model 1, Sections 6.1.1 to 6.1.3) is conservative, and the refined analyses
+all yield the same type of gain over it. The analysis adopted in Table 16 is the one of [11],
+combined with the bound of Proposition 6.1.4 on the inner code.
+
+                                             59
+6.1.5   Deterministic tie-breaking for the RM code
+The bounds of Proposition 6.1.4, Theorem 6.1 and Equation (9) count a block whose re-
+ceived word is at equal minimal distance from exactly two codewords as failing with prob-
+ability 1/2. For convenience of implementation, it may be desirable however to use a de-
+terministic tie-breaking procedure. Indeed, dRM.Decode breaks such ties deterministically
+using first peak of the Hadamard transform. The following lemma shows that the factor 1/2
+is exact whatever the tie-breaking rule, because the distribution of the transmitted inner
+codewords is uniform.
+Lemma 6.2 (Tie-breaking). Let c be uniformly distributed in the inner code C, and let e
+be independent of c. Assume that e is radially symmetric, i.e. conditionally on ω(e) = w,
+e is uniformly distributed over all binary vectors of weight w. Equivalently,
+
+                      P [e = u] = P [e = v] whenever ω(u) = ω(v).
+
+This property holds for the binary symmetric channel of Model 1 (Section 6.1.1) and for
+the error distribution defined by Model 2 (Section 6.1.4). Let D be any decoder returning
+a codeword at minimal distance from y = c + e, ties being broken by an arbitrary rule
+that depends only on y for instance the smallest index (as in dRM.Decode.FindPeaks) or a
+uniformly random choice. Let T (y) be the set of codewords at minimal distance from y.
+Then
+                                                            1
+                           P D(y) = c y, c ∈ T (y) =              .
+                                                          |T (y)|
+In particular P (E|A′ ) = 1/2 exactly, whatever the tie-breaking rule, and Proposition 6.1.4
+applies to the dRM.Decode deterministic decoder.
+Proof. Conditionally on y, the posterior law of c is proportional to P (c = c′ ) P (e = y + c′ ),
+c′ ∈ C. The first factor is constant and, by radial symmetry, the second depends only on
+ω(y + c′ ) = d(y, c′ ), which takes the same value for all c′ ∈ T (y). The posterior is therefore
+uniform on T (y), while D(y) is, once y is fixed, either a fixed element of T (y) or a uniformly
+random one drawn independently of c; in both cases it equals c with probability 1/|T (y)|.
+The event A′ is the event {c ∈ T (y), |T (y)| = 2}, and on this event ω(e) = d(y, c) is a
+function of y; hence P (E ∩ A′ω ) = 21 P (A′ω ) for every ω. Uniformity of c holds in HQC as
+the inner codeword encodes one coordinate of the Reed-Solomon encoding of the uniform
+message m, and every coordinate of a RS codeword is a surjective linear function of m.
+
+    Lemma 6.2 shows that Theorem 6.1 and Equation (9) still hold if we assume that every
+inner codeword is uniformly distributed and if there are all independent. However, we only
+have uniform distribution for the codewords of the concatenated code hence the uniform
+inner codeword blocks are s coupled through the Reed-Solomon code. Since any k1 symbols
+of a uniform Reed-Solomon codeword are independent and uniform, this coupling has no
+effect as long as at most k1 blocks are tied with their transmitted codeword simultaneously.
+Under Model 1, the probability that more than k1 blocks are tied is at most k1n+1     Ptie ,
+                                                                                   1
+                                                                                      k1 +1
+
+
+                                               60
+where Ptie , the probability that an inner block is tied with its −133
+                                                                   transmitted codeword, is
+bounded by (6) summed over ω (capped at ω ) namely below 2
+                                              n
+                                                                        for HQC-1 and 2−296
+for HQC-3 and HQC-5. Under Model 2 the blocks are not independent and this probability
+has to be computed jointly over the blocks, as in Equation (9); it remains far below the
+DFR and does not affect Table 16.
+
+6.2     Security proof
+Hereafter, we present the approach used to prove the security of HQC. We provide an
+IND-CPA security proof for HQC-PKE in Section 6.2.1. Then, we prove the IND-CCA2 secu-
+rity of HQC-KEM using the salted Fujisaki-Okamoto transformation with implicit rejection
+(SFO̸⊥ ) [19, 26, 22] in Section 6.2.2. For the sake of simplicity, we assume in Sections 6.2.1
+and 6.2.2 that the vectors r1 , r2 and e are generated using SampleFixedWeightVect$ instead
+of SampleFixedWeightVect (see Section 3.3). Finally, we show in Section 6.2.3 that replacing
+SampleFixedWeightVect$ with SampleFixedWeightVect has a minimal impact on the validity
+of the aforementioned security proofs.
+
+6.2.1   IND-CPA security
+In this section we prove the IND-CPA security of the HQC-PKE scheme. Let b1 = h(1) mod
+2, b2 = ω + b1 × ω mod 2, b3 = ωr + b1 × ωr mod 2 = ωe + b1 × ωe mod 2 and ℓ = n − n1 × n′2 .
+Theorem 6.3. For any IND-CPA adversary A against the HQC-PKE scheme, there exists
+adversaries B1 and B2 such that:
+
+                  AdvIND-CPA
+                     HQC-PKE (A) ≤ Adv2-DQCSD-P (B1 ) + Adv3-DQCSD-PT (B2 ).              (10)
+
+Proof of Theorem 6.3. We build a sequence of games transitioning from the PKE.IND-CPA
+game to a similar game in which the distribution of cPKE is independent of b and show that
+if the adversary manages to distinguish one from the other, then one can build a simula-
+tor breaking the 2-DQCSD-P assumption or the 3-DQCSD-PT assumption. For simplicity,
+we introduce a small variation in both distinguishers regarding the encryption key ekPKE .
+Instead of using as input the seed seedPKE.ek used to generate h and subsequently H, we
+directly use the matrix H as input of the distinguishers.
+
+Game1 : This game is the PKE.IND-CPA game following the protocol.
+
+
+
+
+                                              61
+    Game1 (λ)
+    1.   seedPKE ←$ B |seed|
+    2.   (ekPKE , dkPKE ) ← HQC-PKE.Keygen(seedPKE )
+    3.   (m0 , m1 ) ← ACHOOSE (ekPKE )
+    4.   b ←$ {0, 1}
+    5.   θ ←$ B |θ| , cPKE ← HQC-PKE.Encrypt(ekPKE , mb , θ)
+    6.   b′ ← AGUESS (ekPKE , cPKE )
+    7.   return (b = b′ )
+
+
+Game2 : In this game, we forget the decryption key dkPKE , take s at random with parity b2
+and then follow the protocol as in Game1 for the remaining steps:
+
+    Game2 (λ)
+    1.   seedPKE ←$ B |seed|
+    2.    1.   (ekPKE , dkPKE ) ← HQC-PKE.Keygen(seedPKE )
+          2.   s ←$ Fn2,b2
+          3.   (ekPKE , dkPKE ) ← ((seedPKE.ek , s), 0)
+    3.   (m0 , m1 ) ← ACHOOSE (ekPKE )
+    4.   b ←$ {0, 1}
+    5.   θ ←$ B |θ| , cPKE ← HQC-PKE.Encrypt(ekPKE , mb , θ)
+    6.   b′ ← AGUESS (ekPKE , cPKE )
+    7.   return (b = b′ )
+
+
+Suppose that an adversary B1 is able to distinguish Game1 from Game2 with advantage ϵ
+for some security parameter λ. Then one can build an algorithm D2-DQCSD-P
+                                                                  λ
+                                                                           solving the
+2-DQCSD-P problem with the same advantage ϵ.
+
+     λ
+    D2-DQCSD-P (H, s)
+    1.   Compute h from H = (In rot(h))
+    2. Compute ekPKE ← (h, s)
+    3. Get (m0 , m1 ) ← B1,CHOOSE (ekPKE )
+
+    4. Sample b ←$ {0, 1} and θ ←$ B |θ|
+    5. Compute cPKE ← HQC-PKE.Encrypt(ekPKE , mb , θ)
+
+    6. Get b′ ← B1,GUESS (ekPKE , cPKE )
+
+    7.   Return (b = b′ )
+
+
+                                                          62
+Note that ekPKE is sampled from the 2-QCSD-P(n, ω, b1 , b2 ) distribution in Game1 while it is
+sampled from the uniform distribution over F2,b
+                                             n×2n
+                                                1
+                                                   × Fn2,b2 in Game2 therefore the advantage
+of D2-DQCSD-P
+    λ
+              is the same as the advantage of B1 .
+
+Game3 : In this game, instead of picking correctly weighted r1 , r2 , e, the simulator picks
+random vectors in Fn2 thus generating a random ciphertext with expected parity.
+
+    Game3 (λ)
+     1.   seedPKE ←$ B |seed|
+     2.    1.   (ekPKE , dkPKE ) ← HQC-PKE.Keygen(seedPKE )
+           2.   s ←$ Fn2,b2
+           3.   (ekPKE , dkPKE ) ← ((seedPKE.ek , s), 0)
+     3.   (m0 , m1 ) ← ACHOOSE (ekPKE )
+     4.   b ←$ {0, 1}
+     5.    1.   e ←$ Fn2,ωe , (r1 , r2 ) ←$ Fn2,ωr × Fn2,ωr
+           2.   u ← r1 + hr2
+           3.   v ← C.Encode(mb ) + Truncate(s · r2 + e, ℓ)
+           4.   cPKE ← (u, v)
+     6.   b′ ← AGUESS (ekPKE , cPKE )
+     7.   return (b = b′ )
+
+
+Suppose that an adversary B2 is able to distinguish Game2 from Game3 with advantage ϵ
+for some security parameter λ. Then one can build an algorithm D3-DQCSD-PT
+                                                                 λ
+                                                                           solving the
+3-DQCSD-PT problem with the same advantage ϵ.
+
+     λ
+    D3-DQCSD-PT (H, (u, v))
+                                              
+                                  In 0 rot(h)
+     1. Compute h and s from H =
+                                   0 In rot(s)
+     2. Compute ekPKE ← (h, s)
+     3. Get (m0 , m1 ) ← B2,CHOOSE (ekPKE )
+
+     4.   Sample b ←$ {0, 1}
+     5. Compute cPKE ← (u, C.Encode(mb ) + v)
+     6. Get b′ ← B2,GUESS (ekPKE , cPKE )
+
+     7.   Return (b = b′ )
+
+As we have:
+                     ⊤
+ u, v − C.Encode(mb ) = (In 0 rot(h))·(r1 e r2 )⊤ , Truncate((0 In rot(s))·(r1 e r2 )⊤ , ℓ)
+                                                                                            
+
+
+                                                              63
+the difference between Game2 and Game3 is that in the former
+                                                              
+                         In 0 rot(h)
+                                         , (u, v − C.Encode(mb ))
+                         0 In rot(s)
+follows the 3-QCSD-PT (n, ω, b1 , b2 , b3 , ℓ) distribution while in the latter it follows a uniform
+                                2,b1 ,b2 × (F2,b3 × F2 ). Hence, the advantage of D3-DQCSD-PT
+distribution with parity over F2n×3n           n      n−ℓ                                  λ
+
+is the same as the advantage of B2 .
+    One can see that in Game3 , the distribution of cPKE is independent of b as u is computed
+independently of b and v is masked by the random vector s·r2 +e hence Pr[Game3 ⇒ 1] = 21 .
+As a result, the advantage of any IND-CPA adversary A against the HQC-PKE scheme is
+bounded by:
+                  AdvIND-CPA
+                      HQC-PKE (A) ≤ Adv2-DQCSD-P (B1 ) + Adv3-DQCSD-PT (B2 ).
+
+
+
+
+6.2.2    IND-CCA2 security
+HQC-KEM is obtained by applying the salted Fujisaki–Okamoto (SFO̸⊥ ) [19, 26, 22] trans-
+form to HQC-PKE. In this section, we discuss the IND-CCA2 security of HQC-KEM.
+Definition 6.2.1 (δ-correct PKE [26]). A PKE = (PKE.Keygen, PKE.Encrypt, PKE.Decrypt)
+is δ-correct if:
+                                                                           
+  E max Pr [PKE.Decrypt(dkPKE , cPKE ) ̸= m | cPKE ← PKE.Encrypt(ekPKE , m)] ≤ δ. (11)
+        m∈M
+
+
+where the expectation is taken over (ekPKE , dkPKE ) ← PKE.Keygen(param).
+Definition 6.2.2 (δ-correct KEM [26]). A KEM = (KEM.Keygen, KEM.Encaps, KEM.Decaps)
+is δ-correct if:
+                                                                          
+                                          (ekKEM , dkKEM ) ← KEM.Keygen();
+   Pr = KEM.Decaps(dkKEM , cKEM ) ̸= K                                       ≤ δ. (12)
+                                          (K, cKEM ) ← KEM.Encaps(ekKEM )
+
+In HQC-PKE the failure to decrypt a ciphertext cPKE occurs if and only if
+
+                                   ω (x · r2 − r1 · y + e) > ∆.
+
+Note that the aforementioned equation does not depend on the message m. Therefore, the
+probability in Equation 11 simplifies to
+
+          Pr [PKE.Decrypt(dkPKE , cPKE ) ̸= m | cPKE ← PKE.Encrypt(ekPKE , m)] ≤ δ.            (13)
+
+
+
+
+                                                64
+This probability is equivalent to the probability that is analyzed in section 6.1 namely:
+                                                                                                    
+                                           ctxPKE.dk ← XOF.Init();
+      
+                                          ctxPKE.dk ← XOF.Absorb(ctxPKE.dk , seedPKE.dk , |seed|); 
+      
+                                          (ctxPKE.dk , y) ← SampleFixedWeightVect$ (ctxPKE.dk , ω); 
+                                                                                                     
+      
+                                          (ctxPKE.dk , x) ← SampleFixedWeightVect$ (ctxPKE.dk , ω); 
+                                                                                                     
+      ω (x · r2 − r1 · y + e) > ∆
+   Pr                                     ctxθ ← XOF.Init();                                         ≤ δ.
+                                                                                                                              (14)
+      
+                                          ctxθ ← XOF.Absorb(ctxθ , θ, |seed|);                      
+                                                                                                     
+      
+                                          (ctxθ , r2 ) ← SampleFixedWeightVect$ (ctxθ , ωr );       
+                                                                                                     
+                                          (ctxθ , e) ← SampleFixedWeightVect$ (ctxθ , ωe );         
+                                           (ctxθ , r1 ) ← SampleFixedWeightVect$ (ctxθ , ωr )
+
+
+   The next theorem shows that HQC-KEM achieves IND-CCA2 security in the random-
+oracle model, with its concrete advantage bound obtained by combining the estimates of
+Theorem 13 from [22] and Theorem 6.3.
+Theorem 6.4. If HQC-PKE is δ correct, for any IND-CCA2 adversary A against the
+HQC-KEM scheme issuing at most qRO queries to G and qD queries to the HQC-KEM.Decaps
+oracle, there exists adversaries B1 and B2 such that:
+                                                  1              3qRO
+                 AdvIND-CCA2
+                    HQC-KEM (A) ≤                            +         + (qRO + qD ) · δ
+                                            2|k| · 2|salt|        2|k|                                                        (15)
+                                             + 2 · (Adv2-DQCSD-P (B1 ) + Adv3-DQCSD-PT (B2 )) .
+
+6.2.3       Security proof with non uniform randomness sampling
+In this section, we show that replacing the uniform sampling from SampleFixedWeightVect$
+with the biased distribution from SampleFixedWeightVect has a minimal impact on the
+IND-CCA2 security of HQC-KEM following the approach described in [41].
+Proposition 6.2.1 ([41]). When XOF.GetBytes(ctx, rnd_bytes, B) behaves as a random
+oracle which yields uniformly distributed integers 0 ≤ x < 2B for any integer B > 0,
+one has:
+         w−1                                                                                w−1
+                                                                                            Y                   
+         Y         ni            Pr [e | e ← SampleFixedWeightVect(ctxe , ω)]                     (n − i) − ni
+               1−        = τ ω
+                             min ≤                                                ≤ τ ω
+                                                                                      max =     1 +                            (16)
+         i=0
+                    2B             Pr [e | e ← SampleFixedWeightVect$ (ctxe , ω)]           i=0
+                                                                                                        2B
+
+
+where ni = 2B mod (n − i) for all i, 0 ≤ i < w.
+For HQC-KEM, (τmin ω    ω
+                     , τmax ) and (τmin
+                                    ωr     ωr
+                                        , τmax ) are very close to 1 as shown in Table 17.
+    The following lemma (Equation 5 from [41]) shows that the advantage of any adversary
+when a vector e of weight w is sampled following Algorithm SampleFixedWeightVect instead
+of the uniform distribution cannot increase by a factor larger than τmax  ω
+                                                                            .
+Lemma 6.5. For any real-valued random variable V : Rω → R, one has:
+  X                                                                   X
+                                                              ω
+        Pr [e | e ← SampleFixedWeightVect(ctxe , ω)] V (e) ≤ τmax ·          Pr [e | e ← SampleFixedWeightVect$ (ctxe , ω)] V (e).
+ e∈Rω                                                                 e∈Rω
+
+
+
+
+                                                                 65
+  Security         n          w            ω
+                                          τmin           ω
+                                                        τmax       ωr = ωe           ωr
+                                                                                    τmin           ωr
+                                                                                                  τmax
+  NIST-1         17,669      67       0.99986        1.00014           76         0.99985       1.00016
+  NIST-3         35,851      101      0.99957        1.00042          114         0.99952       1.00047
+  NIST-5         57,637      132      0.99913        1.00090          150         0.99900       1.00101
+
+Table 17: Bias between the uniform distribution and the output of Algorithm
+SampleFixedWeightVect (using B = 32) for the vectors of weight ω and ωr = ωe .
+
+Impact of the security proof. Following [41], we explain how to modify the Equation 15
+to take into account the non uniform randomness sampling:
+   • The first two terms 2|k| ·21 |salt| and 3q2|k|
+                                                RO
+                                                    remain unchanged since they are independent
+     of the output of the sampler ;
+   • The third term (qRO + qD ) · δ is related to the δ-correctness of the scheme. When
+     (r1 , r2 , e) are sampled using SampleFixedWeightVect rather than the uniform fixed-
+     weight sampler SampleFixedWeightVect$ , while (x, y) are sampled uniformly, δ must
+     be such that:
+                                                                                                   
+                                          ctxPKE.dk ← XOF.Init();
+           
+                                         ctxPKE.dk ← XOF.Absorb(ctxPKE.dk , seedPKE.dk , |seed|); 
+           
+                                         (ctxPKE.dk , y) ← SampleFixedWeightVect$ (ctxPKE.dk , ω); 
+                                                                                                    
+           
+                                         (ctxPKE.dk , x) ← SampleFixedWeightVect$ (ctxPKE.dk , ω); 
+                                                                                                    
+           ω (x · r2 − r1 · y + e) > ∆
+        Pr                               ctxθ ← XOF.Init();                                         ≤ δ.
+                                                                                                    
+           
+                                         ctxθ ← XOF.Absorb(ctxθ , θ, |seed|);                      
+                                                                                                    
+           
+                                         (ctxθ , r2 ) ← SampleFixedWeightVect(ctxθ , ωr );         
+                                                                                                    
+                                         (ctxθ , e) ← SampleFixedWeightVect(ctxθ , ωe );           
+                                          (ctxθ , r1 ) ← SampleFixedWeightVect(ctxθ , ωr )
+
+      Using Lemma 6.5, the above probability increases by at most (τmax
+                                                                    ωr 3
+                                                                        ) ;
+   • The fourth term 2 · (Adv2-DQCSD-P (B1 ) + Adv3-DQCSD-PT (B2 )) must be adjusted to ac-
+     count for a slight change in the sequence of games. One can add a game Game0 where
+     the small Hamming weight vectors are sampled according to the biased distribution
+     rather than uniformly at random before resuming with Game1 . Using Lemma 6.5, the
+     advantage related to this term increases by a factor at most (τmax
+                                                                     ωr 3
+                                                                         ).
+
+6.3    Known attacks
+Attacks against Syndrome Decoding. The practical complexity of the SD problem for
+the Hamming metric has been widely studied for more than 50 years. Most efficient attacks
+are based on Information Set Decoding, a technique first introduced by Prange in 1962 [38]
+and improved later by Stern [43], then Dumer [16]. Recent works [33, 6, 34, 14] suggest
+a complexity of order 2cω(1+negl(1)) for some constant c. A particular work focusing on the
+regime ω = negl(n) confirms this formula, with a close dependence between c and the rate
+k/n of the code being used [13].
+
+                                                   66
+Specific structural attacks.        Quasi-cyclic codes have a special structure which may
+potentially open the door to specific structural attacks. A√first generic attack is the DOOM
+attack [40] which because of cyclicity implies a gain of O( n) (when the gain is in O(n) for
+MDPC codes, since the code is generated by a small weight vector basis). It is also possible
+to consider attacks on the form of the polynomial generating the cyclic structure. Such
+attacks have been studied in [25, 31, 40], and are especially efficient when the polynomial
+xn − 1 has many low degree factors. These attacks become inefficient as soon as xn − 1 has
+only two irreducible factors of the form (x − 1) and xn−1 + xn−2 + ... + x + 1, which is the
+case when n is prime and q generates the multiplicative group (Z/nZ)∗ . Such numbers are
+known up to very large values. We consider such primitive n for our parameters.
+
+Security of the 2-DQCSD-P and 3-DQCSD-PT problems. Concerning the security of
+the 2-DQCSD-P problem, there is one security bit lost in the reduction to the 2-DQCSD
+problem. Regarding the security of the 3-DQCSD-PT problem, whenever the number of
+truncated positions is very small compared to the block length n, the impact on the security
+is negligible with respect to the 3-DQCSD problem since the best attack is the ISD attack.
+Moreover since the truncation breaks the quasi-cyclicity, it also weakens the advantage of
+quasi-cyclicity for the attacker.
+
+Choice of parameters.            We proposed different sets of parameters in Section 4 that
+correspond to security levels 1, 3 and 5, as defined by NIST. The quantum-safe security is
+obtained by dividing the security bits by two (taking the square root of the complexity) [9].
+Best known attacks include the works from [12,   √ 10, 17, 33, 6, 34, 14] and for quantum
+attacks, the work of [9]. In the setting ω = O ( n), best known attacks have a complexity
+in 2−t ln(1−R)(1+o(1)) where t = O(ω) and R is the rate of the code [13]. In our configuration,
+we have t = 2ω and R = 1/2 for the reduction to the 2-DQCSD-P problem, and t = 3ωr
+and R = 1/3 for the 3-DQCSD-PT problem. By taking into account the DOOM attack [40],
+and also the fact that we consider balanced vectors (x, y) and (r1 , e, r2 ) for the attack
+(which costs only a very small factor, since random words have a good probability    √ to be
+balanced on each block), we need to divide this complexity by approximately
+                                                                                     n (up to
+                                                      n 2                    n 3
+                                                                                      
+polylog factor). The term o(1) is respectively log ω / 2ω and log ωr / 3ωr for the
+                                                        2n                       3n
+
+2-DQCSD-P and 3-DQCSD-PT problems.
+
+
+
+
+                                              67
+7     Advantages and Limitations
+7.1    Advantages
+The HQC scheme features several advantages:
+
+    • Immunity against attacks aiming at recovering the hidden structure of the code being
+      used contrarily to many code-based cryptosystems;
+
+    • A security reduction to a well-understood problem on coding theory (the Quasi-Cyclic
+      Syndrome Decoding problem) along with a precise estimate of its decoding failure rate;
+
+    • Efficient implementations based on classical decoding algorithms;
+
+    • Reasonably small ciphertext and key sizes.
+
+7.2    Limitations
+The HQC scheme has also some limitations:
+
+    • HQC-PKE has a low encryption rate hence encrypting large plaintexts require to in-
+      crease the parameters;
+
+    • In contrast with lattices and the Ring Learning With Errors problem, code-based
+      cryptography does not benefit from search to decision reduction for structured codes;
+
+    • In comparison with some lattice-based KEM such as ML-KEM, HQC features larger
+      ciphertext and key sizes as well as less efficient implementations.
+
+
+
+
+                                             68
+References
+ [1] Carlos Aguilar-Melchor, Olivier Blazy, Jean-Christophe Deneuville, Philippe Gaborit,
+     and Gilles Zémor. Efficient encryption from random quasi-cyclic codes. IEEE Trans-
+     actions on Information Theory, 64(5):3927–3943, 2018.
+
+ [2] Alessandro Annechini, Alessandro Barenghi, and Gerardo Pelosi. On the Decoding
+     Failure Rate of HQC. Cryptology ePrint Archive, Paper 2026/795, 2026.
+
+ [3] Francesco Antognazza, Alessandro Barenghi, Gerardo Pelosi, and Ruggero Susella. A
+     High Efficiency Hardware Design for the Post-Quantum KEM HQC. In 2024 IEEE
+     International Symposium on Hardware Oriented Security and Trust (HOST), pages
+     431–441. IEEE, 2024.
+
+ [4] Benny Applebaum, Yuval Ishai, and Eyal Kushilevitz. Cryptography with constant
+     input locality. In Alfred Menezes, editor, CRYPTO 2007, volume 4622 of LNCS, pages
+     92–110. Springer, Berlin, Heidelberg, August 2007.
+
+ [5] Nicolas Aragon, Philippe Gaborit, and Gilles Zémor. HQC-RMRS, an instantiation of
+     the HQC encryption framework with a more efficient auxiliary error-correcting code.
+     https://arxiv.org/abs/2005.10741.
+
+ [6] Anja Becker, Antoine Joux, Alexander May, and Alexander Meurer. Decoding random
+     binary linear codes in 2n/20 : How 1 + 1 = 0 improves information set decoding. In
+     David Pointcheval and Thomas Johansson, editors, EUROCRYPT 2012, volume 7237
+     of LNCS, pages 520–536. Springer, Berlin, Heidelberg, April 2012.
+
+ [7] Elwyn Berlekamp. Algebraic coding theory. World Scientific, 1968.
+
+ [8] Elwyn R Berlekamp, Robert J McEliece, and Henk CA van Tilborg. On the in-
+     herent intractability of certain coding problems. IEEE Transactions on Informa-
+     tion Theory, 24(3):384–386, 1978. http://authors.library.caltech.edu/5607/1/
+     BERieeetit78.pdf.
+
+ [9] Daniel J Bernstein. Grover vs. McEliece. In Post-Quantum Cryptography, pages 73–80.
+     Springer, 2010. https://cr.yp.to/codes/grovercode-20091123.pdf.
+
+[10] Daniel J Bernstein, Tanja Lange, and Christiane Peters. Attacking and defending the
+     McEliece cryptosystem. In Post-Quantum Cryptography, pages 31–46. Springer, 2008.
+     https://cr.yp.to/codes/mceliece-20080807.pdf.
+
+[11] Sebastian Bitzer, Jean-Christophe Deneuville, Emma Munisamy, Bharath Purtipli,
+     Stefan Ritterhoff, and Antonia Wachter-Zeh. HQC beyond the standard: ciphertext
+     compression and refined DFR analysis. In Annual International Conference on the
+     Theory and Applications of Cryptographic Techniques, pages 544–574. Springer, 2026.
+
+
+                                           69
+[12] Anne Canteaut and Florent Chabaud. A new algorithm for finding minimum weight
+     words in a linear code: application to McEliece cryptosystem and to narrow-sense BCH
+     codes of length 511. IEEE Transactions on Information Theory, 44(1):367–378, 1998.
+     http://ieeexplore.ieee.org/document/651067/.
+
+[13] Rodolfo Canto Torres and Nicolas Sendrier. Analysis of information set decoding for a
+     sub-linear error weight. In Tsuyoshi Takagi, editor, Post-Quantum Cryptography - 7th
+     International Workshop, PQCrypto 2016, Fukuoka, Japan, February 24-26, 2016, Pro-
+     ceedings, volume 9606 of Lecture Notes in Computer Science, pages 144–161. Springer,
+     2016. https://hal.inria.fr/hal-01244886.
+
+[14] Kévin Carrier, Valérian Hatey, Laura Luzzi, and Jean-Pierre Tillich. Multilevel Amor-
+     tized Gaussian Elimination in Information-Set Decoding: Applications to HQC and
+     PCG. Cryptology ePrint Archive, Paper 2026/1498, 2026.
+
+[15] Thomas Debris-Alazard, Léo Ducas, and Wessel P. J. van Woerden. An Algorithmic
+     Reduction Theory for Binary Codes: LLL and More. IEEE Transactions on Informa-
+     tion Theory, 68(5):3426–3444, 2022.
+
+[16] Ilya Dumer.     On minimum distance decoding of linear codes.    In Proc.
+     5th Joint Soviet-Swedish Int. Workshop Inform. Theory, pages 50–52, 1991.
+     https://www.researchgate.net/publication/296573348_On_minimum_distance_
+     decoding_of_linear_codes.
+
+[17] Matthieu Finiasz and Nicolas Sendrier. Security bounds for the design of code-based
+     cryptosystems. In Mitsuru Matsui, editor, ASIACRYPT 2009, volume 5912 of LNCS,
+     pages 88–105. Springer, Berlin, Heidelberg, December 2009.
+
+[18] G Forney. On decoding BCH codes. IEEE Transactions on Information Theory,
+     11(4):549–557, 1965. https://doi.org/10.1109/TIT.1965.1053825.
+
+[19] Eiichiro Fujisaki and Tatsuaki Okamoto. Secure integration of asymmetric and sym-
+     metric encryption schemes. In Michael J. Wiener, editor, CRYPTO’99, volume 1666
+     of LNCS, pages 537–554. Springer, Berlin, Heidelberg, August 1999.
+
+[20] Philippe Gaborit. Shorter keys for code based cryptography. In Proceedings of the
+     2005 International Workshop on Coding and Cryptography (WCC 2005), pages 81–91,
+     2005. http://www.unilim.fr/pages_perso/philippe.gaborit/shortIC.ps.
+
+[21] Philippe Gaborit and Marc Girault. Lightweight code-based identification and sig-
+     nature. In 2007 IEEE International Symposium on Information Theory, pages 191–
+     195. IEEE, 2007. https://www.unilim.fr/pages_perso/philippe.gaborit/isit_
+     short_rev.pdf.
+
+
+
+
+                                           70
+[22] Lewis Glabush, Kathrin Hövelmanns, and Douglas Stebila. Tight multi-challenge secu-
+     rity reductions for key encapsulation mechanisms. Cryptology ePrint Archive, Report
+     2025/343, 2025.
+
+[23] Danilo Gligoroski. PQC forum, official comment on BIKE submission. NIST
+     PQC forum, December 2017.    https://csrc.nist.gov/CSRC/media/Projects/
+     Post-Quantum-Cryptography/documents/round-1/official-comments/
+     BIKE-official-comment.pdf.
+
+[24] Qian Guo, Clemens Hlauschek, Thomas Johansson, Norman Lahr, Alexander Nilsson,
+     and Robin Leander Schröder. Don’t reject this: Key-recovery timing attacks due to
+     rejection-sampling in HQC and BIKE. IACR TCHES, 2022(3):223–263, 2022.
+
+[25] Qian Guo, Thomas Johansson, and Carl Löndahl. A new algorithm for solving
+     Ring-LPN with a reducible polynomial. IEEE Transactions on Information Theory,
+     61(11):6204–6212, 2015. https://arxiv.org/abs/1409.0472.
+
+[26] Dennis Hofheinz, Kathrin Hövelmanns, and Eike Kiltz. A modular analysis of the
+     Fujisaki-Okamoto transformation. In Theory of Cryptography Conference, pages 341–
+     371. Springer, 2017.
+
+[27] W Cary Huffman and Vera Pless.           Fundamentals of error-correcting
+     codes.    Cambridge university press, 2010.      https://www.amazon.fr/
+     Fundamentals-Error-Correcting-Codes-Cary-Huffman/dp/0521131707.
+
+[28] Shu Lin and Daniel J Costello. Error control coding, volume 2. Prentice Hall Englewood
+     Cliffs, 2004.
+
+[29] Zhen Liu and Yanbin Pan. PQC forum, official comment on HQC submission. NIST
+     PQC forum, January 2018.       https://csrc.nist.gov/CSRC/media/Projects/
+     Post-Quantum-Cryptography/documents/round-1/official-comments/
+     HQC-official-comment.pdf.
+
+[30] Zhen Liu, Yanbin Pan, and Tianyuan Xie. Breaking the hardness assumption and IND-
+     CPA security of HQC submitted to NIST PQC project. In International Conference
+     on Cryptology and Network Security, pages 344–356. Springer, 2018.
+
+[31] Carl Löndahl, Thomas Johansson, Masoumeh Koochak Shooshtari, Mahmoud
+     Ahmadian-Attari, and Mohammad Reza Aref. Squaring attacks on McEliece public-
+     key cryptosystems using quasi-cyclic codes of even dimension. Designs, Codes
+     and Cryptography, 80(2):359–377, 2016. https://link.springer.com/article/10.
+     1007/s10623-015-0099-x.
+
+[32] Florence Jessie MacWilliams and Neil James Alexander Sloane. The theory of error-
+     correcting codes, volume 16. Elsevier, 1977.
+
+
+                                            71
+[33] Alexander May, Alexander Meurer, and Enrico Thomae. Decoding random linear
+     codes in Õ(20.054n ). In Asiacrypt, volume 7073, pages 107–124. Springer, 2011. https:
+     //link.springer.com/chapter/10.1007/978-3-642-25385-0_6.
+
+[34] Alexander May and Ilya Ozerov. On computing nearest neighbors with applications
+     to decoding of binary linear codes. In EUROCRYPT (1), pages 203–228, 2015. http:
+     //www.cits.rub.de/imperia/md/content/may/paper/codes.pdf.
+
+[35] Antoine Mesnard, Jean-Pierre Tillich, and Valentin Vasseur. The syndrome weight
+     distribution in quasi-cyclic codes, applications to BIKE and HQC. In International
+     Conference on Post-Quantum Cryptography, pages 156–187. Springer, 2026.
+
+[36] Rafael Misoczki, Jean-Pierre Tillich, Nicolas Sendrier, and Paulo SLM Barreto.
+     MDPC-McEliece: New McEliece variants from moderate density parity-check codes.
+     In Information Theory Proceedings (ISIT), 2013 IEEE International Symposium on,
+     pages 2069–2073. IEEE, 2013. https://eprint.iacr.org/2012/409.pdf.
+
+[37] Ray Perlner. Security strength categories for Code Based Crypto. Public comment on
+     NIST pqc-forum mailing list, 2021.
+
+[38] Eugene Prange. The use of information sets in decoding cyclic codes. IRE Transactions
+     on Information Theory, 8(5):5–9, 1962. http://ieeexplore.ieee.org/document/
+     1057777/.
+
+[39] Markku-Juhani O. Saarinen. IND-CCA2 issue in HQC. Public comment on NIST
+     pqc-forum mailing list, 2025.
+
+[40] Nicolas Sendrier. Decoding one out of many. In International Workshop on Post-
+     Quantum Cryptography, pages 51–67. Springer, 2011. https://eprint.iacr.org/
+     2011/367.pdf.
+
+[41] Nicolas Sendrier. Secure Sampling of Constant Weight Words – Application to BIKE.
+     Cryptology ePrint Archive, Report 2021/1631, 2021. https://eprint.iacr.org/
+     2021/1631.
+
+[42] Nicolas Sendrier and Valentin Vasseur. On the decoding failure rate of QC-MDPC bit-
+     flipping decoders. In Jintai Ding and Rainer Steinwandt, editors, Post-Quantum Cryp-
+     tography - 10th International Conference, PQCrypto 2019, pages 404–416. Springer,
+     Cham, 2019.
+
+[43] Jacques Stern. A method for finding codewords of small weight. In International
+     Colloquium on Coding Theory and Applications, pages 106–113. Springer, 1988. https:
+     //link.springer.com/chapter/10.1007/BFb0019850.
+
+
+
+
+                                            72
+

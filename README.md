@@ -15,9 +15,9 @@ proving ([below](#relation-to-starknet-privacy)).
 
 ## What Templar offers
 
-- **Push payments to reusable addresses.** A recipient shares one *cloaked receiving address*,
-  derived locally, with no on-chain registration. Payers create notes for it and publish them
-  encrypted. The recipient can be offline.
+- **Private payments to Starknet addresses.** A recipient registers their account once. Payers
+  then send private notes to its ordinary `0x…` address, and the recipient can be offline when
+  they arrive. Receiving is not implemented yet.
 - **Private spending.** A spend proves that its notes exist in the pool's commitment tree and
   belong to the spender, without revealing which notes. Nullifiers stop double spends. An
   in-pool transfer hides the amount, the asset and how many notes it really moves; every spend
@@ -137,6 +137,10 @@ Status:
   against an independent `hashlib` reference, and 181 pool tests pass. They cover every spend
   shape from deposit to spend, open notes, shadow accounts and NFT deposits.
 - An independent Math Reviewer found no Critical, High or Medium issues.
+- Post-quantum receiving is specified in [the wallet formats spec](docs/wallet-formats-spec.md).
+  It covers root-derived keys, the registry, contacts, notes, recovery and viewing keys. A Python
+  reference with 43 checks is in [`bench/wallet-formats`](bench/wallet-formats/README.md). Pool V4
+  doesn't implement the registry and contacts yet.
 - Not done yet: policy notes, a client SDK, a run on a phone or in a browser, and a deployment.
 
 ## Repository map
@@ -144,9 +148,10 @@ Status:
 | Path | What is there |
 |---|---|
 | [`bench/b2s/`](bench/b2s/README.md) | **The implementation**: the R0 relation and `R0Statement` in Cairo, pool V4 with its routing adapter, the Python reference and the standalone checks |
+| [`bench/wallet-formats/`](bench/wallet-formats/README.md) | The wallet formats reference: post-quantum keys, registry, contacts and notes in Python, with checks and test vectors |
 | [`docs/guide/`](docs/guide/README.md) | **Developer guide** (Vocs site): architecture, note types, receiving and recovery, privacy, status, code map |
 | [`docs/zk-guide/`](docs/zk-guide/README.md) | ZK fundamentals course: fields to STARKs, with runnable checks |
-| `docs/*-spec.md` | Specifications: [push payments](docs/push-payment-spec.md), [open notes](docs/open-note-spec.md), [policy notes](docs/policy-note-spec.md), [hidden assets and NFTs](docs/hidden-asset-spec.md) |
+| `docs/*-spec.md` | Specifications: [wallet formats](docs/wallet-formats-spec.md), [push payments](docs/push-payment-spec.md), [open notes](docs/open-note-spec.md), [policy notes](docs/policy-note-spec.md), [hidden assets and NFTs](docs/hidden-asset-spec.md) |
 | [`docs/adr/`](docs/adr/README.md) | Architecture decision records |
 | [`TODO.md`](TODO.md) | Current priorities and open items |
 
@@ -167,6 +172,9 @@ cd bench/b2s/pool && snforge test
 # Pool V4's warm-pool gas benchmarks
 cd bench/b2s/pool && snforge test gas_b2s
 
+# The wallet formats reference (needs the cryptography package)
+python3 -I bench/wallet-formats/check.py
+
 # Developer guide, locally
 cd docs/guide && npm ci && npm run dev
 ```
@@ -178,7 +186,7 @@ How the proof was measured on the Outis prover is in
 
 | | Starknet Privacy (upstream) | Templar |
 |---|---|---|
-| Receiving | Registered viewing keys, sender/recipient channels | Cloaked receiving addresses, no registration; payer pushes encrypted notes |
+| Receiving | Registered viewing keys, sender/recipient channels | A registered post-quantum key per account and sender/recipient contacts; payer pushes encrypted notes |
 | Note storage | Notes in a contract map, read during proving | Commitments in a depth-32 tree; private membership proofs |
 | Assets | ERC20; encrypted notes hide their token | ERC20, ERC721 and ERC1155; in-pool transfers hide the asset and their note counts |
 | Oversight | Auditor viewing-key path; deposit screening | Deposit screening before admission; no auditor key; voluntary viewing keys |
@@ -195,7 +203,8 @@ The [comparison page](docs/guide/src/pages/comparison.mdx) in the guide goes int
 - **Device-side proofs** carry the spend's witness in the Cairo trace the wallet proves. Its
   privacy in the proof that leaves the device rests on StarkWare's recursion blinding, as it does
   for a STRK20 transaction proved locally.
-- **Wallet keys** in the tests are fixtures, not a production key and backup standard.
+- **Wallet keys.** The wallet formats spec defines how keys come from the wallet's root secret.
+  No wallet implements it yet, and the keys in the tests are fixtures.
 - **Not yet run on target devices.** The proof has been measured on a desktop only.
 - **Public metadata:** submission, gas funding, RPC access and timing can still correlate
   activity. An open note makes funding private; it does not make the swap itself private.
