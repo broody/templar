@@ -6,6 +6,7 @@ import Templar.ProofFacts
 import Templar.Native
 import Templar.Spigot
 import Templar.Provisional
+import Templar.ReviewCapacity
 import Templar.F1
 import Templar.F1Equivalence
 import Templar.F1WireEquivalence
