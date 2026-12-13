@@ -56,7 +56,7 @@ def commitment(note):
     return note.value.commitment(CHAIN, POOL, TOKEN, blake.inner(note.receiver, note.rho))
 
 
-def scenarios(replay=None):
+def scenarios(replay=None, *, expiry=2500):
     """One note tree, fresh paths and a progressing registry across two hops and a flag."""
     a = Value(350, (Lot(350, 0, CUTOFF),))
     b = Value(250, (Lot(250, 1, CUTOFF),))
@@ -73,14 +73,14 @@ def scenarios(replay=None):
         ins = tuple(Input(tree[i].value, tree[i].rho, i, path(leaves, i)) for i in positions)
         outs = tuple(output(user, len(tree) + i, v) for i, (user, v) in enumerate(outputs))
         plan = prepare(account(seed), TOKEN, ins, outs, book, ZERO if carry else book.root,
-                       through, 2500, recipient=67 if amount else 0, withdrawal=amount, carry=carry)
+                       through, expiry, recipient=67 if amount else 0, withdrawal=amount, carry=carry)
         if plan.commitments != tuple(map(commitment, outs)):
             raise ValueError("inconsistent fixture")
         plans[name] = plan
         if replay is not None:
             # Serialize only the public ProvisionalSpend, in Cairo Serde order.
             replay.extend([*digest_to_felts(plan.root), *digest_to_felts(ZERO if carry else book.root),
-                           through, 2500, *digest_to_felts(plan.nullifiers[0]),
+                           through, expiry, *digest_to_felts(plan.nullifiers[0]),
                            *digest_to_felts(plan.nullifiers[1]), 3])
             for cm, dst in zip(plan.commitments, outs, strict=True):
                 replay.extend([2, *digest_to_felts(cm), 10, *dst.encrypted.to_felts()])

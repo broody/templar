@@ -61,13 +61,13 @@ class Guards(Wire):
         while True:
             if pc == stop:
                 return "true"
-            if fid == 37 and pc in (4814, 4924):
+            if fid == 37 and pc in (self.at(4814), self.at(4924)):
                 # The status returned from these blocks is extracted by F1Sierra.
                 require(env[16] == "code" and env[18] == 3 and
-                        (pc == 4924 or env[66] == "through"), "classification arguments")
+                        (pc == self.at(4924) or env[66] == "through"), "classification arguments")
                 return "true"
-            if fid == 40 and pc == 5432:
-                return "true" if env[169] else "false"
+            if fid == 40 and pc == self.at(5432):
+                return "true" if env[162 if self.at.modern else 169] else "false"
             op, gen, ids, branches = flow.ops[pc]
             args = tuple(env[x] for x in ids) if op != "drop" else ()
             if op == "return":
@@ -118,9 +118,9 @@ class Guards(Wire):
                 _, a, b = args
                 total = f"({a} + {b})"
                 return cond(f"{total} < 2^128", follow(0, U, total), follow(1, U, U))
-            elif op == "enum_init" and gen[0]["Type"]["id"] == 82:
+            elif op == "enum_init" and gen[0]["Type"]["id"] == self.at.boolean:
                 out = (bool(integer(gen[1])),)
-            elif op == "enum_match" and gen[0]["Type"]["id"] == 82:
+            elif op == "enum_match" and gen[0]["Type"]["id"] == self.at.boolean:
                 require(isinstance(args[0], bool), "unknown Boolean")
                 return follow(int(args[0]), ())
             elif op == "bool_not_impl":
@@ -154,58 +154,69 @@ class Guards(Wire):
             pc, env = advance(0, out)
 
     def equations(self):
-        enc = self.walk(51, 6043, {0: U, 1: slot("s")})
-        valid = self.walk(33, 4278, {0: U, 1: U, 2: "chain", 3: "ctx.pool", 4: "ctx.token",
+        enc = self.walk(51, self.at(6043), {0: U, 1: slot("s")})
+        valid = self.walk(33, self.at(4278), {0: U, 1: U, 2: "chain", 3: "ctx.pool", 4: "ctx.token",
                                      5: "(Hash.inner owner rho)",
                                      6: ("v.total", slot("v.first"), slot("v.second"))})
         context = (U, U, ("(decisions % 2^128)", "(decisions / 2^128)"), "through", U, U, U)
-        proof = self.walk(37, 4640, {3: context, 16: "code", 18: self.const(self.flow[37].ops[4603][1][0]),
+        carry = self.const(self.flow[37].ops[self.at(4603)][1][0])
+        proof = self.walk(37, self.at(4640), {3: context, 16: "code", 18: carry,
                                      35: "amount", 50: U, 51: U, 52: U,
                                      57: split("(root % 2^128)") + split("(root / 2^128)")})
-        path = self.walk(54, 6457, {2: U, 8: U, 5: "pos", 6: "leaf", 12: "tail", 13: "level",
+        path = self.walk(54, self.at(6457), {2: U, 8: U, 5: "pos", 6: "leaf", 12: "tail", 13: "level",
                                      18: U, 20: ("rest", "sib"), 29: U, 50: U})
         def limbs(n):
             return tuple(f"(limb {n} {i})" for i in range(8))
 
-        change = self.walk(40, 5297, {4: limbs("owner"), 12: limbs("receiver"), 126: (U,)})
+        if self.at.modern:
+            change_env = {4: limbs("owner"), 131: (U,)}
+            change_env.update(zip(RECEIVER, limbs("receiver"), strict=True))
+        else:
+            change_env = {4: limbs("owner"), 12: limbs("receiver"), 126: (U,)}
+        change = self.walk(40, self.at(5297), change_env)
         return enc, valid, proof, path, change
+
+
+# 1.10 reuses the already unpacked receiver at the change comparison.
+RECEIVER = (31, 22, 23, 24, 25, 26, 27, 28)
 
 
 class Assembly(Wire):
     """Keep occurrence identities across the joins abstracted by the reader."""
     def observe(self, pc, env):
-        if pc == 4640:
+        if pc == self.at(4640):
             leaf, origin, _ = self.paths[-1]
             require(env[3] == self.context and env[4] == self.claims[-1] ==
                     (env[35], origin, env[37]) and halves(leaf) == (env[16], 0) and
                     env[18] == 3 and env[57] == digest(f"path{len(self.paths) - 1}"),
                     "decision arguments")
-        if pc == 6457:
+        if pc == self.at(6457):
             start = self.paths[-1][2]
             pos = start + 2 * env[13]
             require(env[12] == tuple(range(env[13] + 1, 32)) and
                     env[20][0] == (Cursor(pos + 2),) and
                     halves(env[20][1]) == (Word(pos), Word(pos + 1)), "path sibling")
-        if pc == 5297:
-            require(env[4] == digest("owner0") and halves(env[12]) == self.outputs[-1][0],
+        if pc == self.at(5297):
+            receiver = tuple(env[k] for k in RECEIVER) if self.at.modern else env[12]
+            require(env[4] == digest("owner0") and halves(receiver) == self.outputs[-1][0],
                     "change operands")
 
     def call(self, pc, fid, args, widths):
         if fid == 20:
-            require(pc == 1888 and args[2][0] == args[3], "input span mismatch")
+            require(pc == self.at(1888) and args[2][0] == args[3], "input span mismatch")
             self.src, self.dst = args[3][0], args[4][0]
         if fid == 37:
             require(args[3] == self.context, "decision context")
         if fid == 40:
             require(args[4] == digest("owner0"), "wrong change owner")
-        if fid == 54 and pc == 4528:
+        if fid == 54 and pc == self.at(4528):
             leaf, position, start = self.paths[-1]
             require(args[3] == tuple(range(32)) and args[4][0].offset == start
                     and args[5:] == (position, leaf), "wrong path arguments")
         result, widths = super().call(pc, fid, args, widths)
         if fid == 54 and not args[3]:
             require(result[-1][1:4] == (args[4], args[6], args[5]), "wrong path base")
-        if fid == 54 and pc == 4528:
+        if fid == 54 and pc == self.at(4528):
             bounds, span, _, position, unit = result[-1]
             result = (*result[:-1], (bounds, span, digest("fold"), position, unit))
         if fid == 37:
@@ -214,24 +225,24 @@ class Assembly(Wire):
             result = (*result[:-1], (span, (lot, len(self.claims) - 1)))
         if fid == 13:
             span, sources, (owner, root, nf, total) = result[-1]
-            require(owner == digest("blake2880"), "input owner")
+            require(owner == digest(f"blake{self.at(2880)}"), "input owner")
             tagged = digest(f"owner{len(self.inputs) - 1}")
             result = (*result[:-1], (span, sources, (tagged, root, nf, total)))
         return result, widths
 
     def step(self, pc, op, gen, args, edges, branches, widths):
-        if pc == 4536:
+        if pc == self.at(4536):
             require(args[1] == digest("fold"), "path return")
-        if pc == 5487:
-            # The change slice ends with bool variable 169. Both appends
+        if pc == self.at(5487):
+            # The change slice ends with a Boolean. Both appends
             # must use the comparison for this exact receiver.
-            require(op == "dup" and self.flow[40].ops[pc][2] == [169], "wrong change result")
+            require(op == "dup" and self.flow[40].ops[pc][2] == [162 if self.at.modern else 169], "wrong change result")
             tag = ("change", len(self.outputs) - 1)
             return {0: (tag, tag)}, widths
-        if pc in (3558, 1867):
+        if pc in (self.at(3558), self.at(1867)):
             require(op == "felt252_add", "total operation")
             return {0: (args,)}, widths
-        if pc == 1869:
+        if pc == self.at(1869):
             require(op == "felt252_sub", "total comparison")
             self.paid, self.supply = args
         return super().step(pc, op, gen, args, edges, branches, widths)
@@ -273,7 +284,7 @@ def encodable (s : Wire.Slot) : Bool :=
 
 def valid (v : Wire.Value) : Bool :=
   {wrap(valid)} &&
-  encodable {g.terms[4369]} && encodable {g.terms[4374]}
+  encodable {g.terms[g.at(4369)]} && encodable {g.terms[g.at(4374)]}
 
 def commitment (chain : Nat) (ctx : Context) (owner rho : Nat) (v : Wire.Value) :=
   {g.terms["commitment"]}

@@ -1,0 +1,423 @@
+{
+  "chain": "SN_SEPOLIA",
+  "network_version": "0.14.4",
+  "source": "57ec0955aa9ab4e7309dd47a8b6ccf88900b51e0",
+  "scarb": "2.22.0",
+  "sierra": "1.10",
+  "outis_prover": "0.3.1",
+  "os_program": "0x1c7be3225dfb33359b3ba9ffbe1542b7da27879b6d89f47b967e512463fd324",
+  "pool_tests_passed": 311,
+  "addresses": {
+    "statement": "0x683eecf6a7f58e784499ac7ec0ef4366c885db187d991a057900f011d46644f",
+    "pool": "0x773bd596e3efa71ce692e71ead430f1e5531e5c2b2e092bcdaaa339ff94e3fd",
+    "token": "0x578806731804da4da66b815820a7c0ac718f0864589278af990e6b248a966c4",
+    "reviewer": "0x161f7948d83bf194e173a9d6bb0abcc9202c205a0e327a57aff82db41aa02d4",
+    "guardian": "0x7350b03ac43fd297ab5fbc6c7eb92ed801fe6a15b431c324ddf096496267ec9",
+    "router": "0x7006d558f5e75c40007dcf64d6a4c3dd788a474aab0d0df50e6fbe9bc8a979c",
+    "alice": "0x5322e7b29829ece033da2079a6fc6f20fcedfadef44880747e93fbfc25bd62b",
+    "bob": "0x4a5c52a2c0b38c8762af24a0ad9e150a27213e2f632eda5d75279c051e39921",
+    "carol": "0x4bbcc4a7ee5edf3f9958aa8c271916b9701c3675b90fa542a375eaa11ecefef"
+  },
+  "classes": {
+    "F1Statement": "0x015e0e95fe45477cc7f5895619c6f714d844b461726e4108d4cc104078df340e",
+    "PoolV4": "0x06a6707bb152d8fe82a23bebb9d6a605484dbde31d489dbdd56483655fa54a3a",
+    "RoutingAdapter": "0x0117017329268c5bf3079fb397ac2b2d9f4437d8339b360bb3773fe4e8c1fe1c",
+    "E2EToken": "0x07b16424136a90ef3b295f9b9007f59147155cd7d2cdefe73e24ba533dfc6995",
+    "TestRole": "0x0085a2ecb5dbfeb259992f4b86d4b39e312c262df9a4314dba90c92ce4156748",
+    "TestRecipient": "0x009f1bcd75739de5d467784423d454ad338c8dfc2f9d15d6a357b65c81317195"
+  },
+  "gate": {
+    "ordinary_hour": 500,
+    "hard_hour": 1200,
+    "ordinary_day": 900,
+    "hard_day": 2400,
+    "outstanding": 1000,
+    "review_seconds": 360,
+    "approval_ttl_seconds": 1800,
+    "cutoff": "2026-12-13T13:14:41+00:00"
+  },
+  "transactions": [
+    {
+      "step": "declare-F1Statement",
+      "block": 19586359,
+      "tx": "0x1dc5eecdb5fe723fdee87343ff0799c7fb88066d5c420e8085cb2692c9dc0dc",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "10.065123232069746894",
+      "l1_data_gas": 192,
+      "l1_gas": 0,
+      "l2_gas": 436289245
+    },
+    {
+      "step": "deploy-statement",
+      "block": 19586378,
+      "tx": "0x77f3f62d0847a9f3e497943b06cd8f0b337278d957a919e13ee1f0d8ca37938",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "0.034454446003955228",
+      "l1_data_gas": 224,
+      "l1_gas": 0,
+      "l2_gas": 1495995
+    },
+    {
+      "step": "declare-PoolV4",
+      "block": 19586409,
+      "tx": "0x584db8ea914a0fd0c48cfd17cfd7ce5eb04f3e563da074049184b9811cb4280",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "92.693926808798608164",
+      "l1_data_gas": 192,
+      "l1_gas": 0,
+      "l2_gas": 4024724445
+    },
+    {
+      "step": "deploy-pool",
+      "block": 19586418,
+      "tx": "0x4474e3f4859810ea5acbc59d60b4a82f9384f4685170f547dc661f6297f6768",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "0.117706661278239652",
+      "l1_data_gas": 896,
+      "l1_gas": 0,
+      "l2_gas": 5110765
+    },
+    {
+      "step": "declare-E2EToken",
+      "block": 19586436,
+      "tx": "0x38c6425e4a5f7fbfab33b7326a14ec1e0924b989d5bd08ea724433690f97b1c",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "5.244020250889764644",
+      "l1_data_gas": 192,
+      "l1_gas": 0,
+      "l2_gas": 227692765
+    },
+    {
+      "step": "deploy-token",
+      "block": 19586441,
+      "tx": "0x20a9cf765d4fd8b1c29f98546732ecba4ec24700ca1bb2c76dcd8a75d36253d",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "0.04793456274672302",
+      "l1_data_gas": 320,
+      "l1_gas": 0,
+      "l2_gas": 2081295
+    },
+    {
+      "step": "declare-RoutingAdapter",
+      "block": 19586462,
+      "tx": "0x5ff88d66e722a9bb9f1d73eda59aaa65888f3837cd7675c222be200c0cb200",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "16.338492120928195364",
+      "l1_data_gas": 192,
+      "l1_gas": 0,
+      "l2_gas": 709409245
+    },
+    {
+      "step": "declare-TestRole",
+      "block": 19586479,
+      "tx": "0x2c97e664de2af5d98fa9ef74c9dba0e6550f778d8d8a6eeb32d81d13f9e3310",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "2.075880975792738084",
+      "l1_data_gas": 192,
+      "l1_gas": 0,
+      "l2_gas": 90133725
+    },
+    {
+      "step": "deploy-reviewer",
+      "block": 19586484,
+      "tx": "0x1e4c2947e52f962142ced9d282d8515de353c2d71941bfc26c571e628746d96",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "0.059403601762418332",
+      "l1_data_gas": 416,
+      "l1_gas": 0,
+      "l2_gas": 2579275
+    },
+    {
+      "step": "deploy-guardian",
+      "block": 19586489,
+      "tx": "0x5e6bebb8c3dce1e36964b2182af0fad46623802ef8b27a2ece2be8acf0743f3",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "0.069581055357428524",
+      "l1_data_gas": 512,
+      "l1_gas": 0,
+      "l2_gas": 3021175
+    },
+    {
+      "step": "deploy-router",
+      "block": 19586504,
+      "tx": "0x4d591c08c9d665bac671ade96ef71de205a120f87350e47e0bd2820d8f3d530",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "0.191783737460024572",
+      "l1_data_gas": 1376,
+      "l1_gas": 0,
+      "l2_gas": 8327155
+    },
+    {
+      "step": "initialize",
+      "block": 19586511,
+      "tx": "0x3cdb921c3d1455362f86e15c0fc5c206eda09e74718d6243e37dba7cf9b9bb1",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "0.199010904103332092",
+      "l1_data_gas": 1536,
+      "l1_gas": 0,
+      "l2_gas": 8640955
+    },
+    {
+      "step": "declare-TestRecipient",
+      "block": 19586575,
+      "tx": "0x73fa4c64172a3b5328ba4139ec45bb15b17ef0b273d4463c8d8ce8fab6db6e2",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "0.810370472188268324",
+      "l1_data_gas": 192,
+      "l1_gas": 0,
+      "l2_gas": 35185885
+    },
+    {
+      "step": "deploy-alice",
+      "block": 19586580,
+      "tx": "0x6a0cc503eb06e8dd66fe8748aad72e6997a6d5a3d3dd5938e51830caad1210a",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "0.145180465765465664",
+      "l1_data_gas": 384,
+      "l1_gas": 0,
+      "l2_gas": 6303664
+    },
+    {
+      "step": "deploy-bob",
+      "block": 19586586,
+      "tx": "0xe5b26a14bec8222e1203896fbe9785e6de431165834b29703c1bf1b708f298",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "0.145180465765465664",
+      "l1_data_gas": 384,
+      "l1_gas": 0,
+      "l2_gas": 6303664
+    },
+    {
+      "step": "deploy-carol",
+      "block": 19586591,
+      "tx": "0x7fcfba18d8b8914784b56edabb6d4ceea66bc2491624a126eae482e1b60b8ff",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "0.145180465765465664",
+      "l1_data_gas": 384,
+      "l1_gas": 0,
+      "l2_gas": 6303664
+    },
+    {
+      "step": "contacts",
+      "block": 19586597,
+      "tx": "0x5cfc706dec6ca6ec7d30a15eb35e74d971c116490ba124a64d012e3b31a6fd5",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "0.235088100003561844",
+      "l1_data_gas": 384,
+      "l1_gas": 0,
+      "l2_gas": 10207409
+    },
+    {
+      "step": "deposits",
+      "block": 19586630,
+      "tx": "0x15d22d15837b625f6c1d5ef6e1fa15c3a7a0bd793df31c175b8fab01ac4c964",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "0.765106529576969532",
+      "l1_data_gas": 2912,
+      "l1_gas": 0,
+      "l2_gas": 33220547,
+      "utc": "2026-12-13T13:08:41+00:00"
+    },
+    {
+      "step": "payment",
+      "block": 19586678,
+      "tx": "0x6a57ea0e5e88904b3b465210f34ba3c1c63d5059d03228c749640c9bbae6600",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "2.024807501258492752",
+      "l1_data_gas": 1696,
+      "l1_gas": 0,
+      "l2_gas": 87916140,
+      "utc": "2026-12-13T13:10:05+00:00"
+    },
+    {
+      "step": "forward",
+      "block": 19586697,
+      "tx": "0x583d6133acd91a22bbc2d063731c640e201d096e23647143156a4c1bf6058b9",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "2.014323894941452028",
+      "l1_data_gas": 1760,
+      "l1_gas": 0,
+      "l2_gas": 87460947,
+      "utc": "2026-12-13T13:10:40+00:00"
+    },
+    {
+      "step": "flag",
+      "block": 19586702,
+      "tx": "0x2ff8aae1f0731ccb1cb667c0d4ad7caac9b2a18735d9203dd944d20de742a23",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "0.917927432587686012",
+      "l1_data_gas": 6496,
+      "l1_gas": 0,
+      "l2_gas": 39855955,
+      "utc": "2026-12-13T13:10:49+00:00"
+    },
+    {
+      "step": "seal",
+      "block": 19586839,
+      "tx": "0x12d765ccc9e13ab0f8ecdde684c20f52362633b972a1a803b2fecdd88a3254c",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "0.33479342779719594",
+      "l1_data_gas": 4640,
+      "l1_gas": 0,
+      "l2_gas": 14536565,
+      "utc": "2026-12-13T13:14:53+00:00"
+    },
+    {
+      "step": "partial-exit",
+      "block": 19586861,
+      "tx": "0x3a7401c929e6786ebec67621d0a26138d3b41bc49a447ac29b8a5a775838141",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "2.01458032347320864",
+      "l1_data_gas": 1824,
+      "l1_gas": 0,
+      "l2_gas": 87778430,
+      "utc": "2026-12-13T13:15:31+00:00"
+    },
+    {
+      "step": "carry",
+      "block": 19586885,
+      "tx": "0x1e7b4e457aae2e38680d37e84e06e33a8a4ff2d53d0b29fda2a9630611b29e4",
+      "execution": "SUCCEEDED",
+      "finality": "ACCEPTED_ON_L2",
+      "fee_test_strk": "1.982452426764534054",
+      "l1_data_gas": 1696,
+      "l1_gas": 0,
+      "l2_gas": 86675974,
+      "utc": "2026-12-13T13:16:14+00:00"
+    }
+  ],
+  "proofs": {
+    "payment": {
+      "prove_seconds": 5.420428841,
+      "verify_seconds": 0.095742651,
+      "proof_bytes": 229426,
+      "valid": true,
+      "flipped_byte_rejected": true,
+      "truncated_rejected": true,
+      "changed_output_rejected": true,
+      "lean_match": true,
+      "proof_sha256": "e0d3c6b27054206b0303903a10664c081a0a72dc4271ba3f06042450b9740d02",
+      "os_base_block": 19586616,
+      "message_digest": "0x69f513be8dba21d131ea2389e1a0a30e83be845a15f1aac80bea68580e4770b"
+    },
+    "forward": {
+      "prove_seconds": 5.345400247,
+      "verify_seconds": 0.094423497,
+      "proof_bytes": 230018,
+      "valid": true,
+      "flipped_byte_rejected": true,
+      "truncated_rejected": true,
+      "changed_output_rejected": true,
+      "lean_match": true,
+      "proof_sha256": "6749fd6905d38a0721f802731a4c407bf89d75c24247684bb5ef84a4af8037e3",
+      "os_base_block": 19586663,
+      "message_digest": "0xdd7d0e301acca9bd24d57b71f39efa13ebf1d0dc0295f272b74d7b06d36e8f"
+    },
+    "partial-exit": {
+      "prove_seconds": 5.588932975,
+      "verify_seconds": 0.096034284,
+      "proof_bytes": 230528,
+      "valid": true,
+      "flipped_byte_rejected": true,
+      "truncated_rejected": true,
+      "changed_output_rejected": true,
+      "lean_match": true,
+      "proof_sha256": "b2748f921993e7f6c6bfcd01723ecacb8cb06543cf2c254f1507bb699118f5a8",
+      "os_base_block": 19586825,
+      "message_digest": "0x3c8876ea5e6031f4a4fee9bb5864f6d0d1b084c148f40055e611c853bb0c6c8"
+    },
+    "carry": {
+      "prove_seconds": 5.34405226,
+      "verify_seconds": 0.094690664,
+      "proof_bytes": 231600,
+      "valid": true,
+      "flipped_byte_rejected": true,
+      "truncated_rejected": true,
+      "changed_output_rejected": true,
+      "lean_match": true,
+      "proof_sha256": "efa524004403b3879df4ea0d91209d2b27a303fe7aa585f78b6b5794330912c9",
+      "os_base_block": 19586847,
+      "message_digest": "0x3353ea4ac3e4f03e77989b01abd4b802605bca2add936f763fa06fc68d48c70"
+    }
+  },
+  "fees_test_strk": {
+    "declarations": "127.227813860667321474",
+    "deployments_and_init": "1.155416366008518412",
+    "contacts_deposits_and_reviews": "2.252915489965413328",
+    "proof_invokes": "8.036164146437687474",
+    "total": "138.672309863078940688"
+  },
+  "expected_simulation_rejections": [
+    "GATE_ENDORSEMENT",
+    "GATE_CUTOFF",
+    "F1_TOO_LATE",
+    "F1_STALE",
+    "NULLIFIER_USED"
+  ],
+  "historical_simulations": {
+    "operation": "split-unspent-100-into-75-and-25-same-owner",
+    "before": 19586701,
+    "after": 19586702,
+    "original": "accepted",
+    "stale": "F1_STALE",
+    "refreshed": "accepted",
+    "only_decision_root_changed_in_pool_calldata": true,
+    "broadcast": false
+  },
+  "recovery": {
+    "at_block": 19586885,
+    "counts": [
+      2,
+      14,
+      8,
+      0,
+      0
+    ],
+    "accumulators_match": true,
+    "roots_match": true,
+    "balances": {
+      "alice": {
+        "final": 0,
+        "flagged": 200
+      },
+      "bob": {
+        "final": 0,
+        "flagged": 25
+      },
+      "carol": {
+        "final": 75,
+        "flagged": 25
+      }
+    },
+    "count_order": [
+      "contacts",
+      "notes",
+      "nullifiers",
+      "open_fundings",
+      "assets"
+    ]
+  }
+}

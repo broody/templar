@@ -1,0 +1,48 @@
+{
+  "scarb": "2.22.0",
+  "sierra": "1.10.0",
+  "classes": {
+    "F1Statement": {
+      "class_hash": "0x015e0e95fe45477cc7f5895619c6f714d844b461726e4108d4cc104078df340e",
+      "sierra": "536a06efaa0ef14684976a6edebdf5c0bbc81ea2fdb9fc1e4879085ee8e7b873",
+      "casm": "41eef15623da9629adfff9bcf9ffa5c19eec57002af8f7615b74fa674b2216f7"
+    },
+    "PoolV4": {
+      "class_hash": "0x06a6707bb152d8fe82a23bebb9d6a605484dbde31d489dbdd56483655fa54a3a",
+      "sierra": "29e45a58427470e2907d6dcae525c6e688b24ae21b46cceb2b7bb9d9760a237d",
+      "casm": "5ad1fdd40503769cfb045858721050c456af329e13a598f8020314d20781ec96"
+    },
+    "RoutingAdapter": {
+      "class_hash": "0x0117017329268c5bf3079fb397ac2b2d9f4437d8339b360bb3773fe4e8c1fe1c",
+      "sierra": "99d35e80ddafe7ef9a1fad93d97e863111e4dc790c2dd21dd4b9e1fccacda961",
+      "casm": "8c8b8d63e60fc7c9e5b3b749e19f209050838dab20a79f57af28644f83c99a22"
+    },
+    "E2EToken": {
+      "class_hash": "0x07b16424136a90ef3b295f9b9007f59147155cd7d2cdefe73e24ba533dfc6995",
+      "sierra": "c679dc56a7e1e80677a5a39357c1369c68c0202265240f53f7deab6e7b6a4475",
+      "casm": "15825680bac778caec44182096ec51259675c2d734dfac76d48ce41e3576ef1e"
+    }
+  },
+  "synthetic_replay": {
+    "payment": {
+      "base_block": 19586454,
+      "base_hash": "0x72bde8b27e21f8d493419621ee3762eb6445486bb108a98bed997a56719429b",
+      "proof_sha256": "963d49b7aed0a187489c2a47aeef32815ee1e1baba38f7bbe1767e73914d0000"
+    },
+    "forward": {
+      "base_block": 19586459,
+      "base_hash": "0x7581618e4541ba22a320665ed90757539671b5bee1dd56f4b722b94cafd7f85",
+      "proof_sha256": "51989f57f7ce51360a0ab0cdff496dd2e2c8186edf7e79e9625d9bad8098b483"
+    },
+    "partial-exit": {
+      "base_block": 19586464,
+      "base_hash": "0x7f66d9a8163bf1da89f5403de0d1ada71e90bafeac376cb1644f0076fa6f956",
+      "proof_sha256": "5af4ee6ff6a3c98b9027423f826119f44c91191cb9aa0d87dc98eb9d35b3ede8"
+    },
+    "offline-carry": {
+      "base_block": 19586471,
+      "base_hash": "0x4fac82d7c7e61528b757cf2d727533379ac8814158a198ca2545100a6c8b3f1",
+      "proof_sha256": "8a17383924f9efb4cdf98c1a494250814f4099b4e3ab37f9dc63caed91f1c774"
+    }
+  }
+}

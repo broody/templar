@@ -14,7 +14,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from f1_sierra import check_operands, integer, require
+from f1_sierra import check_operands, integer, require, sites
 from f1_slots import cond, wrap
 from f1_wire import Flow, Wire, UNKNOWN as U, join, target
 from verify_f1_sierra import FIXTURE, LEAN
@@ -71,6 +71,7 @@ def mandatory(flow, sites):
 
 class Pool(Wire):
     def __init__(self, program):
+        self.at = sites(program)
         self.d = program
         self.flow = {i: Flow(program, i, (254,) if i == 101 else ())
                      for i in (99, 101, 107, 115, 147, 262)}
@@ -79,11 +80,11 @@ class Pool(Wire):
 
     def step(self, pc, op, gen, args, edges, branches, widths):
         # Structural projection of the binding iterator, as in F1SierraWire.
-        if pc == 47074:
+        if pc == self.at(47074):
             items, = args
             require(op == "array_snapshot_pop_front" and edges == {0, 1}, "binding iterator")
             return ({0: (items[1:], items[0])} if items else {1: ((),)}), widths
-        if pc == 47127:
+        if pc == self.at(47127):
             require(op == "enum_match" and edges == {1}, "publication check")
             return {1: (U,)}, widths
         return super().step(pc, op, gen, args, edges, branches, widths)
@@ -94,39 +95,39 @@ class Pool(Wire):
         raise ValueError(f"unexpected binding call at {pc}")
 
     def invoke(self, pc, fid, args):
-        if (pc, fid) == (32055, 70):
+        if (pc, fid) == (self.at(32055), 70):
             require(args[-1] == (CURRENT,), "current root read")
             return U, U, U, (halves("current"),)
-        if (pc, fid) == (27589, 115):
+        if (pc, fid) == (self.at(27589), 115):
             require(args[-1] == halves("p.root"), "wrong note root")
             return U, U, U, U, ("known",)
-        if (pc, fid) == (27674, 104):
+        if (pc, fid) == (self.at(27674), 104):
             require(args[-2:] == (32, 0), "decision root coordinates")
             return U, U, U, U, (halves("live"),)
-        if (pc, fid) == (27880, 90):
+        if (pc, fid) == (self.at(27880), 90):
             require(args[-2:] == (0, CONFIG), "gate configuration")
             return U, U, U, (("p.ctx.token",) + (U,) * 8,)
-        if (pc, fid) == (27967, 261):
+        if (pc, fid) == (self.at(27967), 261):
             require(args[3:] == (((PUBLISHED,),), (), ()), "publication input")
             return U, U, U, (U, PUBLISHED, "notes", ())
-        if (pc, fid) == (28128, 262):
+        if (pc, fid) == (self.at(28128), 262):
             return self.run(fid, args)[0]
-        if (pc, fid) == (28148, 127):
+        if (pc, fid) == (self.at(28148), 127):
             require(args[-2] == (0, 0, 0), "sponge state")
             self.preimage, = args[-1]
             return U, U, U, ((), "binding")
-        if fid == 114 and pc in (28191, 28212):
+        if fid == 114 and pc in (self.at(28191), self.at(28212)):
             span, dest = args[-2:]
             require(dest[-1] == len(span[0]), "serialized length")
             return U, U, (dest + span[0], ())
-        if fid == 147 and pc in (28286, 28297):
+        if fid == 147 and pc in (self.at(28286), self.at(28297)):
             self.effects.append(args[-1])
             return U, U, U, U, U, (U, ())
-        if (pc, fid) == (28312, 155):
+        if (pc, fid) == (self.at(28312), 155):
             require(args[-1] == ("notes",), "append span")
             self.effects.append("append")
             return U, U, U, U, U, U, (U, U)
-        if (pc, fid) == (28341, 157):
+        if (pc, fid) == (self.at(28341), 157):
             require(args[-3:] == ("p.ctx.token", "p.ctx.recipient", "p.ctx.withdrawal"),
                     "payout fields")
             self.effects.append("payout")
@@ -173,7 +174,7 @@ class Pool(Wire):
                 require(args[2] == 0 and args[3] in READS, f"unknown storage read at {pc}")
                 out = U, U, READS[args[3]]
             elif op == "storage_write_syscall":
-                writes = {27431: (0, LAST, "now"), 38175: (0, key(SPENT, "nf"), True)}
+                writes = {self.at(27431): (0, LAST, "now"), self.at(38175): (0, key(SPENT, "nf"), True)}
                 require(args[2:] == writes[pc], f"storage write at {pc}")
                 self.effects.append(pc)
                 out = U, U
@@ -188,9 +189,9 @@ class Pool(Wire):
             elif op == "u64_safe_divmod":
                 out = U, U, f"({args[1]} % {args[2]})"
             elif op.endswith("_is_zero"):
-                if pc == 28320:
+                if pc == self.at(28320):
                     require(args == ("p.ctx.withdrawal",) and edges == {0, 1} and
-                            target(pc, branches[1]) == 28332, "payout branch")
+                            target(pc, branches[1]) == self.at(28332), "payout branch")
                 return cond(f"{args[0]} = 0", follow(0), follow(1, args[0]))
             elif op in ("u128_eq", "u32_eq"):
                 if all(isinstance(x, int) for x in args):
@@ -217,7 +218,7 @@ class Pool(Wire):
                         "wrong route or verifier arguments")
                 out = U, U, (("verdict",),)
             elif op == "array_snapshot_pop_front":
-                require(pc == 28226 and args == (("verdict",),), "verifier response")
+                require(pc == self.at(28226) and args == (("verdict",),), "verifier response")
                 out = (), "verdict"
             else:
                 options, _ = super().step(pc, op, gen, args, edges, branches, ())
@@ -243,36 +244,41 @@ class Pool(Wire):
         # The fixed routing adapter takes an empty proof span and reads OS facts.
         env[8], env[48] = ((),), (U,)
         parts = []
-        stops = (27382, 27581, 27635, 27768, 27863, 28229, 28352)
-        mandatory(self.flow[107], set(stops) | {27589, 28148, 28222, 28286, 28297, 28312, 28320})
-        mandatory(self.flow[147], {38066, 38129, 38175})
-        mandatory(self.flow[115], {32047, 32055})
-        mandatory(self.flow[101], {26315, 26347, 26360})
-        mandatory(self.flow[99], {25337, 25377})
+        stops = tuple(map(self.at, (27382, 27581, 27635, 27768, 27863, 28229, 28352)))
+        checks = (27589, 28148, 28222, 28286, 28297, 28312, 28320)
+        mandatory(self.flow[107], set(stops) | set(map(self.at, checks)))
+        mandatory(self.flow[147], {self.at(38066), self.at(38129), self.at(38175)})
+        mandatory(self.flow[115], {self.at(32047), self.at(32055)})
+        mandatory(self.flow[101], {self.at(26315), self.at(26347), self.at(26360)})
+        mandatory(self.flow[99], {self.at(25337), self.at(25377)})
         for start, stop in zip(stops, stops[1:]):
             term, env = self.segment(107, start, stop, env)
             parts.append(term)
-        require(self.effects == [27431, halves("p.nf0"), halves("p.nf1"), "append", "payout"],
+        require(self.effects == [self.at(27431), halves("p.nf0"), halves("p.nf1"), "append", "payout"],
                 "unexpected settlement order")
         require(parts[1] == "decide (known = true)" and parts[4] == "true", "missing pool guards")
         env = dict.fromkeys(range(6), U)
         env[5] = halves("root")
-        known = self.walk(115, 32047, None, env)
+        known = self.walk(115, self.at(32047), None, env)
         env = dict.fromkeys(range(17), U)
         env[6] = halves("nf")
-        fresh, _ = self.segment(147, 38066, 38177, env)
+        fresh, _ = self.segment(147, self.at(38066), self.at(38177), env)
         # Both nonzero branches reach the same map write.
-        require(self.effects[-2:] == [38175, 38175], "missing nullifier write")
-        flag, f = self.segment(101, 26315, 26360, dict.fromkeys(range(80), U) | {79: ("amount", "cutoff")})
-        seal, _ = self.segment(99, 25337, 25399, dict.fromkeys(range(77), U) | {76: ("amount", "cutoff")})
-        for fid, pc, code in ((101, 26360, 1), (99, 25430, 2)):
+        require(self.effects[-2:] == [self.at(38175), self.at(38175)], "missing nullifier write")
+        flag_var = 78 if self.at.modern else 79
+        flag, f = self.segment(101, self.at(26315), self.at(26360),
+                               dict.fromkeys(range(flag_var), U) | {flag_var: ("amount", "cutoff")})
+        seal_var = 75 if self.at.modern else 76
+        seal, _ = self.segment(99, self.at(25337), self.at(25399),
+                               dict.fromkeys(range(seal_var), U) | {seal_var: ("amount", "cutoff")})
+        for fid, pc, code in ((101, self.at(26360), 1), (99, self.at(25430), 2)):
             op, gen, args, _ = self.flow[fid].ops[pc]
             require(op == "function_call" and gen[0]["UserFunc"]["id"] == 254,
                     "decision call")
             if fid == 101:
                 require(f[args[-1]] == code, "flag code")
             else:
-                op, gen, _, branches = self.flow[fid].ops[25421]
+                op, gen, _, branches = self.flow[fid].ops[self.at(25421)]
                 require(op == "const_as_immediate" and self.const(gen[0]) == code and
                         branches[0]["results"][0]["id"] == args[-1], "seal code")
         return parts, known, fresh, flag, seal, self.preimage

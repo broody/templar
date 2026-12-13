@@ -26,10 +26,11 @@ class Openings(Assembly):
         super().__init__(program)
         self.guards = Guards(program)
         self.slices = {}
+        self.starts = set(map(self.at, (706, 940, 1628, 2555, 2684, 2911, 5038, 5135, 3898)))
 
     def observe(self, pc, env):
         super().observe(pc, env)
-        if pc in (706, 940, 1628, 2555, 2684, 2911, 5038, 5135, 3898):
+        if pc in self.starts:
             self.slices.setdefault(pc, []).append(env)
 
     def extract(self, name, fid, start, stop, *calls):
@@ -45,7 +46,7 @@ class Openings(Assembly):
 
     def equations(self):
         self.verify()
-        self.extract("context", 9, 706, 887, {
+        self.extract("context", 9, self.at(706), self.at(887), {
             4: ("chain", "chain"),
             8: (self.context, ("c.pool", "c.token", U, U, U, "c.recipient", "c.withdrawal")),
         })
@@ -54,12 +55,12 @@ class Openings(Assembly):
             self.extract("nonzero", fid, start, stop,
                          *({var: (split(lo) + split(hi), limbs("x"))} for lo, hi in values))
 
-        check_words(13, 2555, 2684, 34, [sk for sk, _, _ in self.inputs])
-        check_words(13, 2684, 2826, 52, [rho for _, rho, _ in self.inputs])
-        self.extract("nonzero", 13, 2911, 3044,
-                     *({189: ((digest(f"in{i}"),), (limbs("x"),))} for i in range(2)))
-        check_words(40, 5038, 5135, 12, [who for who, _, _ in self.outputs])
-        check_words(40, 5135, 5248, 30, [rho for _, rho, _ in self.outputs])
+        check_words(13, self.at(2555), self.at(2684), 34, [sk for sk, _, _ in self.inputs])
+        check_words(13, self.at(2684), self.at(2826), 52, [rho for _, rho, _ in self.inputs])
+        self.extract("nonzero", 13, self.at(2911), self.at(3044),
+                     *({(186 if self.at.modern else 189): ((digest(f"in{i}"),), (limbs("x"),))} for i in range(2)))
+        check_words(40, self.at(5038), self.at(5135), 12, [who for who, _, _ in self.outputs])
+        check_words(40, self.at(5135), self.at(5248), 30, [rho for _, rho, _ in self.outputs])
 
         def result(i):
             return (digest(f"owner{i}"), digest(f"path{3*i}"),
@@ -68,15 +69,15 @@ class Openings(Assembly):
         def input_terms(x):
             return limbs(x + ".owner"), limbs(x + ".root"), pair(x + ".nf"), x + ".total"
 
-        self.extract("paired", 9, 940, 1628, {
+        self.extract("paired", 9, self.at(940), self.at(1628), {
             106: (Word(8), "dummy"), 22: (result(0), input_terms("a")),
             134: (((Cursor(self.outputs[0][0][0].offset),), self.src, result(1)),
                   (U, U, input_terms("b"))),
         })
-        self.extract("nullifiers", 9, 1628, 1790, {
+        self.extract("nullifiers", 9, self.at(1628), self.at(1790), {
             138: (result(0)[2], pair("a")), 161: (result(1)[2], pair("b")),
         })
-        self.extract("published", 23, 3898, 3966,
+        self.extract("published", 23, self.at(3898), self.at(3966),
                      *({11: (item, (pair("p.cm"), "p.delivery"))} for item in self.published))
         return self.guards.terms
 

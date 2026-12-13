@@ -8,7 +8,7 @@ layout and dataflow, not the predicates abstracted away here.
 """
 from dataclasses import dataclass
 
-from f1_sierra import PIN, check_operands, SierraFunction, integer, require
+from f1_sierra import PIN, check_operands, SierraFunction, integer, require, sites
 
 UNKNOWN = object()
 
@@ -115,6 +115,7 @@ class Flow:
 
 class Wire:
     def __init__(self, program):
+        self.at = sites(program)
         self.d = program
         self.flow = {i: Flow(program, i) for i in (7, 9, 11, 13, 18, 23, 24, 30, 31, 35, 37, 40, 48, 54, 56)}
         self.inputs = []
@@ -136,12 +137,18 @@ class Wire:
         decl = self.d["type_declarations"][arg["Type"]["id"]]["long_id"]
         require(decl["generic_id"] == "Const", "expected constant")
         values = tuple(map(self.const, decl["generic_args"][1:]))
+        if self.at.modern:
+            underlying = decl["generic_args"][0]["Type"]["id"]
+            ty = self.d["type_declarations"][underlying]["long_id"]
+            if ty["generic_id"] == "Struct":
+                require(len(values) == len(ty["generic_args"]) - 1, "constant struct arity")
+                return values
         return values[0] if len(values) == 1 else values
 
     def call(self, pc, fid, args, widths):
         u = UNKNOWN
         if fid in self.flow:
-            if fid == 24 and pc == 2065:
+            if fid == 24 and pc == self.at(2065):
                 require(args[4] == self.sponge, "nonzero sponge state")
                 self.bindings.append(args[5][0])
             if fid == 35:
@@ -149,7 +156,7 @@ class Wire:
             elif fid == 37:
                 self.claims.append(args[4])
             result, widths = self.run(fid, args, widths)
-            if fid == 24 and pc == 2065:
+            if fid == 24 and pc == self.at(2065):
                 require(tuple(self.absorbed) == args[5][0] + (1,), "Poseidon rate or padding")
                 require(result[-1] == (((),), self.sponge[0]), "Poseidon output lane")
                 result = (*result[:-1], (((),), "binding"))
@@ -160,7 +167,7 @@ class Wire:
                 require(result[-1] == (split(args[1]),), "split limb order")
             if fid == 11:
                 self.context = result[-1]
-            if fid == 18 and pc == 1826:
+            if fid == 18 and pc == self.at(1826):
                 self.published = result[-1][4]
             if fid == 35:
                 self.path_sizes.append(result[-1][0][0].offset - args[5][0].offset)
@@ -182,24 +189,24 @@ class Wire:
         elif fid == 33:
             _, _, chain, pool, token, inner, value = args
             require((chain, pool, token) == ("chain", Word(0), Word(1)), "commitment context")
-            if pc == 2908:
-                _, owner, rho = self.blocks[2889]
-                _, auth, nk = self.blocks[2880]
+            if pc == self.at(2908):
+                _, owner, rho = self.blocks[self.at(2889)]
+                _, auth, nk = self.blocks[self.at(2880)]
                 require((inner, owner, auth, nk) == tuple(digest(f"blake{i}") for i in
-                         (2889, 2880, 2871, 2865)), "input inner operands")
-                sk = self.blocks[2865][1]
-                require(sk == self.blocks[2871][1], "inconsistent key")
+                         (self.at(2889), self.at(2880), self.at(2871), self.at(2865))), "input inner operands")
+                sk = self.blocks[self.at(2865)][1]
+                require(sk == self.blocks[self.at(2871)][1], "inconsistent key")
                 note = f"in{len(self.inputs)}"
                 self.inputs.append((halves(sk), halves(rho), value))
             else:
-                require(pc == 5294 and inner == digest("blake5276"), "output inner operands")
-                _, receiver, rho = self.blocks[5276]
+                require(pc == self.at(5294) and inner == digest(f"blake{self.at(5276)}"), "output inner operands")
+                _, receiver, rho = self.blocks[self.at(5276)]
                 note = f"out{len(self.outputs)}"
                 self.outputs.append((halves(receiver), halves(rho), value))
             out = u, u, (digest(note),)
         elif fid == 36:
             index = len(self.inputs) - 1
-            require(args[2] == digest("blake2865") and args[3][:8] == digest(f"in{index}")
+            require(args[2] == digest(f"blake{self.at(2865)}") and args[3][:8] == digest(f"in{index}")
                     and args[3][8] == self.paths[-1][1], "nullifier inputs")
             out = u, (digest(f"nf{index}"),)
         else:
@@ -271,8 +278,8 @@ class Wire:
         elif op == "function_call":
             out, widths = self.call(pc, gen[0]["UserFunc"]["id"], args, widths)
         elif op == "enum_init":
-            out = (u,) if gen[0]["Type"]["id"] == 82 else args
-        elif op == "enum_match" and gen[0]["Type"]["id"] != 82:
+            out = (u,) if gen[0]["Type"]["id"] == self.at.boolean else args
+        elif op == "enum_match" and gen[0]["Type"]["id"] != self.at.boolean:
             require(edges == {0}, "fallible call not propagated")
             out = args
         elif op == "array_new":
@@ -285,14 +292,14 @@ class Wire:
             a, = args
             if isinstance(a, Cursor):
                 require(a.offset == len(widths), "nonlinear witness cursor")
-                if pc == 1836:
+                if pc == self.at(1836):
                     require(edges == {1}, "trailing data not rejected")
                     return {1: args}, widths
                 require(edges == {0}, "truncated input permitted")
                 widths += ("felt",)
                 out = Cursor(a.offset + 1), Word(a.offset)
             else:
-                require(pc in (3896, 4005, 4009) and edges == {0, 1}, "iterator branches")
+                require(pc in (self.at(3896), self.at(4005), self.at(4009)) and edges == {0, 1}, "iterator branches")
                 return ({0: (a[1:], a[0])} if a else {1: ((),)}), widths
         elif op == "int_range_try_new":
             require(0 == args[1] < args[2] <= 32, "unsupported range")
@@ -308,7 +315,8 @@ class Wire:
             require(1 < len(limbs) <= 4, "invalid limb split")
             out = u, limbs[1:], limbs[0]
         elif op == "downcast":
-            require(tuple(a["Type"]["id"] for a in gen) == (104, 50), "expected u128 to u32")
+            cast = (102, 44) if self.at.modern else (104, 50)
+            require(tuple(a["Type"]["id"] for a in gen) == cast, "expected u128 to u32")
             part = args[1]
             if isinstance(part, tuple):
                 part, = part
@@ -321,7 +329,7 @@ class Wire:
             chunk, radix = args
             require(isinstance(chunk, Chunk) and radix == 2**(32*chunk.index), "limb weight")
             out = (("shifted", chunk),)
-        elif op == "felt252_add" and 4002 <= pc < 4086:
+        elif op == "felt252_add" and self.at(4002) <= pc < self.at(4086):
             out = (args,)
         elif op == "hades_permutation":
             _, (a, x), (b, y), c = args
@@ -353,7 +361,7 @@ class Wire:
             out = u, field
         elif op == "u8_overflowing_sub":
             _, limit, field = args
-            require(pc == 4607 and limit == 3 and edges == {0} and widths[field.offset] == 8,
+            require(pc == self.at(4607) and limit == 3 and edges == {0} and widths[field.offset] == 8,
                     "status bound")
             widths = widths[:field.offset] + (2,) + widths[field.offset + 1:]
             out = u, u
@@ -369,12 +377,12 @@ class Wire:
         elif op in ("withdraw_gas", "withdraw_gas_all"):
             out = u, u
         elif op.endswith(("_eq", "_is_zero", "_overflowing_sub")) or op == "enum_match":
-            if pc == 897:
+            if pc == self.at(897):
                 require(args == (Word(8),) and edges == {0, 1}, "dummy zero")
                 widths = narrow(args[0], 1)
-            if pc == 908:
+            if pc == self.at(908):
                 require(args == ((Word(8), 1),) and edges == {0}, "dummy one")
-            if pc == 1986:
+            if pc == self.at(1986):
                 require(args == (3, 3) and edges == {1}, "publication count")
             # Retain all potentially successful edges of semantic guards. Both
             # path-bit branches must feed the same cursor to the recursive call.
@@ -456,7 +464,8 @@ class Emit:
         f = self.f
         require((len(f.inputs), len(f.outputs), len(f.claims), len(f.paths)) == (2, 3, 4, 6),
                 "unexpected statement shape")
-        require({897, 908, 1836, 4607, 6477, 6497, 6509} <= f.visited, "missing control flow")
+        required = (897, 908, 1836, 4607, 6477, 6497, 6509)
+        require(set(map(f.at, required)) <= f.visited, "missing control flow")
         pool, token, decisions, through, expiry, recipient, withdrawal = f.context
         ctx = self.register("readContext", "Context.mk", self.word(pool), self.word(token),
                             self.digest(decisions), self.word(through), self.word(expiry),
