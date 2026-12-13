@@ -200,6 +200,11 @@ fn owner_of(sk: Digest) -> (Digest, Digest, Digest) {
     (ak, nk, blake::owner(ak, nk))
 }
 
+/// Fixture (sk, rho) so a later spend can consume the first output.
+fn first_output_keys(seed: u128) -> (Digest, Digest) {
+    (d_of(seed * 10 + 1, seed * 10 + 2), d_of(seed * 10 + 3, seed * 10 + 4))
+}
+
 fn deposit_erc20_note(e: E2EEnv, sk: Digest, rho: Digest, amount: u128, ct_seed: felt252) -> (NoteKey, Digest) {
     let (_, _, owner) = owner_of(sk);
     let inner = blake::inner(owner, rho);
@@ -255,7 +260,8 @@ fn prove_spend(
     let nf0 = blake::nullifier(nk0, cm_in0, in0.pos);
     let nf1 = blake::nullifier(nk1, cm_in1, in1.pos);
 
-    let (recv0, orho0) = (d_of(seed * 10 + 1, seed * 10 + 2), d_of(seed * 10 + 3, seed * 10 + 4));
+    let (out_sk, orho0) = first_output_keys(seed);
+    let (_, _, recv0) = owner_of(out_sk);
     let (recv1, orho1) = (d_of(seed * 10 + 5, seed * 10 + 6), d_of(seed * 10 + 7, seed * 10 + 8));
     let out_cm0 = commitment(CHAIN, pool_addr.into(), token, out0, blake::inner(recv0, orho0));
     let out_cm1 = commitment(CHAIN, pool_addr.into(), token, out1, blake::inner(recv1, orho1));
@@ -425,9 +431,11 @@ fn e2e_shape_one_out() {
     let e = setup_e2e(array![].span());
     let (n0, cm0) = deposit_erc20_note(e, d_of(51, 52), d_of(53, 54), 350, 1);
     let (n1, cm1) = deposit_erc20_note(e, d_of(61, 62), d_of(63, 64), 250, 2);
+    let pos = e.tree.get_leaf_count().try_into().unwrap();
+    let seed = 30_u128;
     let ps = prove_spend(
         e, e.a.contract_address.into(), n0, n1, false, 600, 0, addr(0), 0, 0, false, blake::zero(),
-        VALID_UNTIL, 30,
+        VALID_UNTIL, seed,
     );
     assert_eq!(ps.spend.asset, 0);
     start_cheat_proof_facts(
@@ -440,6 +448,27 @@ fn e2e_shape_one_out() {
     assert!(e.pool.get_nullifier_spent(digest_to_span(ps.nf1)));
     assert_eq!(e.tree.get_leaf_count(), 4);
     assert!(e.tree.get_root() == digest_to_span(naive_root(array![cm0, cm1, ps.out_cm0, ps.out_cm1].span())));
+
+    // The recipient withdraws all 600 with just the merged opening and a new path.
+    let (sk, rho) = first_output_keys(seed);
+    let merged = NoteKey { sk, rho, amount: 600, pos };
+    let dummy = NoteKey { sk: d_of(71, 72), rho: d_of(73, 74), amount: 0, pos: 0 };
+    let exit = prove_spend(
+        e, e.a.contract_address.into(), merged, dummy, true, 0, 0, addr(RECIPIENT), 600, 0, false,
+        blake::zero(), VALID_UNTIL, 32,
+    );
+    let nf = blake::nullifier(blake::nk(sk), ps.out_cm0, pos);
+    assert!(blake::eq(exit.nf0, nf));
+    assert!(!e.pool.get_nullifier_spent(digest_to_span(nf)));
+    start_cheat_proof_facts(
+        e.router, routing_facts(e.statement, e.class, e.pool.contract_address, exit.binding, BASE_BLOCK),
+    );
+    e.pool.apply_spend(exit.spend, array![].span());
+    assert!(e.pool.get_nullifier_spent(digest_to_span(nf)));
+    assert_eq!(e.pool.get_held(e.a.contract_address.into()), 0);
+    assert_eq!(e.a.balance_of(addr(RECIPIENT)), 600);
+    let leaves = array![cm0, cm1, ps.out_cm0, ps.out_cm1, exit.out_cm0, exit.out_cm1];
+    assert!(e.tree.get_root() == digest_to_span(naive_root(leaves.span())));
 }
 
 /// Shape 4 (`partial`): 2 real inputs -> partial withdrawal + 2 nonzero change outputs.

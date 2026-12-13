@@ -9,7 +9,7 @@ import hashlib
 import hmac
 import json
 import sys
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Callable
 from unittest.mock import patch
@@ -25,6 +25,7 @@ if str(SPEC_DIR) not in sys.path:
 from reference import (  # noqa: E402
     aead,
     blake,
+    disclosure,
     encoding,
     hqc,
     kdf,
@@ -1562,6 +1563,44 @@ def test_open_note_destination_roundtrip_and_rejections() -> None:
     assert res_b == (999, blake.note(SN_SEPOLIA, SAMPLE_POOL, SAMPLE_TOKEN, 999, inner_b))
 
 
+def test_output_value_disclosure() -> None:
+    bob = keys.WalletRoot(ROOT_B).account(SN_SEPOLIA, SAMPLE_POOL, 0)
+    pt = notes.make_ordinary_plaintext(SAMPLE_TOKEN, bob.receiver, bytes.fromhex("77" * 32), 600)
+    cm = pt.commitment(SN_SEPOLIA, SAMPLE_POOL)
+    sent = recovery.SentNote(
+        leaf_index=2, account_index=0, recipient_address=SAMPLE_ADDR_B, contact_id=b"c" * 32,
+        counter=0, note_type=pt.note_type, commitment=cm, asset=pt.asset, amount=pt.amount,
+        receiver=pt.receiver, rho=pt.rho,
+    )
+    # Model an independently authenticated leaf. Delivery data plays no part in this check.
+    event = recovery.NotePublishedEvent(index=2, commitment=cm, digest=1, words=())
+    value = disclosure.OutputValue.from_note(SN_SEPOLIA, SAMPLE_POOL, sent)
+    assert asdict(value) == {
+        "chain": SN_SEPOLIA, "pool": SAMPLE_POOL, "leaf_index": 2,
+        "asset": SAMPLE_TOKEN, "amount": 600, "inner": pt.inner(),
+    }
+
+    def verify(claim=value, chain=SN_SEPOLIA, pool=SAMPLE_POOL, leaf=event):
+        claim.verify(chain=chain, pool=pool, event=leaf)
+
+    verify()
+    expect_error(lambda: verify(chain=SN_MAIN), "wrong chain")
+    expect_error(lambda: verify(pool=SAMPLE_POOL_2), "wrong pool")
+    expect_error(lambda: verify(leaf=replace(event, index=3)), "same commitment elsewhere")
+    expect_error(lambda: verify(leaf=replace(event, index=True)), "invalid event position")
+    for bad in (b"x" * 32, b"x" * 31, bytes(32)):
+        expect_error(lambda: verify(leaf=replace(event, commitment=bad)), "wrong commitment")
+    for field, invalid in {
+        "chain": [0, 1 << 251], "pool": [0, 1 << 251], "leaf_index": [-1, 1 << 32, True, 3],
+        "asset": [0, 1 << 251, SAMPLE_TOKEN + 1], "amount": [0, 1 << 128, True, 601],
+        "inner": [bytes(32), b"x" * 31, b"x" * 32, bytearray(pt.inner())],
+    }.items():
+        for bad in invalid:
+            expect_error(lambda: verify(replace(value, **{field: bad})), f"bad disclosure {field}")
+    for changed in (replace(sent, note_type=notes.NOTE_TYPE_OPEN_DESTINATION), replace(sent, amount=1)):
+        expect_error(lambda: disclosure.OutputValue.from_note(SN_SEPOLIA, SAMPLE_POOL, changed), "bad export")
+
+
 def test_viewing_keys_roundtrip_and_rejections() -> None:
     # F4Jumble invertibility and avalanche on valid lengths; rejection below 48 bytes.
     for length in (48, 128, 178, 242):
@@ -2106,6 +2145,14 @@ def test_multi_device_chain_simulation() -> None:
     assert bob_fresh.incoming_contacts[(0, cb.contact_id)].next_counter == 1
     assert bob_fresh.outgoing_contacts[(0, SAMPLE_ADDR_A)].next_counter == 1
     assert bob_fresh.change_next_counters[0] == 1
+
+    # Both sides can open the same output value even after it was spent.
+    sent = next(n for n in alice_fresh.sent_notes if n.amount == 3_000)
+    received = next(n for n in bob_fresh.owned_notes if n.leaf_index == sent.leaf_index)
+    assert received.spent is True
+    value = disclosure.OutputValue.from_note(SN_SEPOLIA, SAMPLE_POOL, sent)
+    assert value == disclosure.OutputValue.from_note(SN_SEPOLIA, SAMPLE_POOL, received)
+    value.verify(chain=SN_SEPOLIA, pool=SAMPLE_POOL, event=snap.notes[sent.leaf_index])
 
     # 12. VIEWING KEYS FOR BOB ON THE EXACT SAME SIMULATED CHAIN (authenticated against snap.auth).
     bob_ivk_str = viewing.IncomingViewingKey.from_account(bob_active).encode()
@@ -3515,6 +3562,7 @@ TESTS: list[tuple[str, Callable[[], None]]] = [
     ("note_aead_roundtrip_and_negative_cases", test_note_aead_roundtrip_and_negative_cases),
     ("change_dummy_and_indistinguishability", test_change_dummy_and_indistinguishability),
     ("open_note_destination_roundtrip_and_rejections", test_open_note_destination_roundtrip_and_rejections),
+    ("output_value_disclosure", test_output_value_disclosure),
     ("viewing_keys_roundtrip_and_rejections", test_viewing_keys_roundtrip_and_rejections),
     ("receiving_tag_window_gap_and_duplicate_tags", test_receiving_tag_window_gap_and_duplicate_tags),
     ("late_notes_and_live_recovery_parity", test_late_notes_and_live_recovery_parity),

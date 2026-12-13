@@ -6,7 +6,7 @@ description: What Templar has demonstrated, measured resources, and the remainin
 
 # Implementation status
 
-<div className="guide-eyebrow">Snapshot / 9 December 2026</div>
+<div className="guide-eyebrow">V4 update / 12 December 2026</div>
 
 Templar is moving to Blake2s notes, which the device [proves](/architecture/proving) entirely by itself. The R0 spend and pool V4 are built for them, tested and reviewed, but not deployed. The rest of this page records the M31 design, deployed on Sepolia. There, each spend is a compact client proof that a wrapping server turns into a Starknet large proof. That route runs end to end locally with real proofs for ordinary spends, hidden-asset transfers of ERC20, ERC721 and ERC1155 notes, open notes and policy notes. On Sepolia it reaches the gateway, which did not accept large-proof transactions when it was tested.
 
@@ -14,7 +14,7 @@ Everything here is an unaudited, experimental construction with synthetic tokens
 
 ## Blake2s notes (R0 and pool V4)
 
-The wallet runs the R0 spend directly in a Cairo statement account, `R0Statement`, and proves it on Starknet's small proof path. Pool V4 is pool V3's behaviour over 256-bit Blake2s digests. Policy notes (P1) are not ported yet. Code and evidence are in `bench/b2s/`.
+The wallet runs the R0 spend directly in a Cairo statement account, `R0Statement`, and proves it on Starknet's small proof path. Pool V4 also implements P1 policy settlement, registration and contact records. It credits deposits immediately. Screening and fair-value limits on DeFi returns remain proposals. Code and evidence are in `bench/b2s/`. The measurements below predate those P1 and delivery changes.
 
 | Measured (9 December 2026) | Result |
 | --- | --- |
@@ -25,13 +25,13 @@ The wallet runs the R0 spend directly in a Cairo statement account, `R0Statement
 | Pool V4 gas, warm pool | Deposit 3.77M, transfer 3.07M, withdrawal 4.30M, open-note invoke 8.84M L2 gas |
 
 **Tests:**
-- Relation: 47 standalone cases against an independent `hashlib` reference, 10 valid and 37 refused.
-- Pool V4: 181 tests. They cover every spend shape from deposit to spend through the routing adapter, the real `R0Statement` against the adapter's message, open notes and shadow accounts, and NFT and ERC1155 deposits.
+- R0 and P1 pass 149 standalone checks against the Python reference.
+- Pool V4 passes 284 tests. The merge test combines two deposits into one spendable note and withdraws it using the real R0 relation and injected proof facts. The wallet reference passes 53 checks including single-output value disclosure.
 - Deliberate breaks: 15 changes to the pool's own binding and checks were each caught by the tests.
 
 **Review.** An independent math review covered the Blake2s constructions against RFC 7693, the relation against R0 V6, the binding, the statement account and the pool's side. It found no critical, high or medium issue, and its low findings are fixed.
 
-**Not done yet:** policy notes, the client SDK, a phone or browser run, a Sierra 1.10 build, the next OS version and any deployment.
+**Outstanding work** includes the V4 client SDK, target device runs, a Sierra 1.10 build, the next OS version and V4 deployment.
 
 ## Ordinary spends (R0)
 

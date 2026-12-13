@@ -1,11 +1,15 @@
 # ADR-0028: Deposit admission, sanctions screening and gated value entry
 
-- Status: Proposed. Not implemented: pool V3 has no admission gate. Would supersede
+- Status: Proposed. Neither pool V3 nor V4 implements admission. Would supersede
   [ADR-0003](0003-remove-onchain-screening.md) and amend
   [ADR-0023](0023-return-notes-and-adapter-compatibility.md) (adapters).
 - Date: 2026-09-27
 - Deciders: broody
 - Keeps: [ADR-0002](0002-remove-mandatory-auditor.md) (no auditor key; voluntary viewing keys)
+
+For the December comparison with Privacy Pools v2 and the alternative of checking authorization
+before taking custody, see [ADR-0031](0031-screening-and-mergeable-notes.md). The hold and refund
+rules below are proposals subject to legal review.
 
 ## Context
 
@@ -16,10 +20,11 @@ instead. Working that design through showed four problems:
 - **Opt-in leaves the pool open to bad actors.** Anyone can deposit, move value and withdraw
   without a certificate. For them the pool behaves like Tornado Cash, and the certificate only
   helps if exchanges penalize every uncertified withdrawal.
-- **Merged notes rule out Privacy Pools' withdrawal-time check.** Spends are 2-in-2-out, so a
-  note's value can descend from many deposits. Per-note deposit labels either forbid merging,
-  which breaks payments, or grow without bound. They also tell a recipient which deposit paid
-  them, and leave the recipient stuck if that deposit is flagged later.
+- **Templar combines value across deposits.** Privacy Pools v2 permits multiple inputs, including
+  different labels, but [conserves value per label](https://docs.privacypools.com/protocol/circuits/transact).
+  Multiple origins require separate output notes. A recipient can recognize repeated labels
+  without necessarily knowing the deposit. If approval is revoked the current owner can still
+  [exit publicly](https://docs.privacypools.com/operations/ragequit).
 - **Opt-in proofs of innocence are the larger build.** They need a new relation (forward
   propagation through spends), a registry, status-aware coin control, and a payer's cooperation
   at every hop.
@@ -89,8 +94,8 @@ amount), which the chain already shows.
 - **Keep ADR-0003: opt-in association sets with forward-propagated proofs of innocence.**
   Rejected. Bad actors can still use the pool uncertified; it needs a new relation, a registry
   and coin control; one payer who does not opt in breaks the chain for everyone downstream.
-- **Privacy Pools labels checked at withdrawal.** Rejected. This requires notes that never merge.
-  The only gain is retroactive exclusion, and the costs to recipients are above.
+- **Privacy Pools v2 labels checked on private spends.** The ability to exclude a lineage later
+  costs us the ability to merge different labels into one ordinary note.
 - **An auditor key (STRK20).** Rejected by ADR-0002.
 - **A paid risk-scoring vendor (Elliptic or TRM).** Deferred. About $50–100k a year for Elliptic
   (AWS Marketplace listing). The incident blocklist stands in until volume justifies one.
@@ -110,8 +115,8 @@ amount), which the chain already shows.
   - Late sanctions designations are not covered.
   - Stolen funds split below $10k enter after 1 hour when the queue is empty.
   - The queue can be filled and then refunded to delay others. The cost grows with R.
-- **Less opt-in machinery.** Every admitted note is clean by construction, so the opt-in
-  proof-of-innocence machinery (relation, registry, coin control, attestations) is not needed.
+- **Scope of evidence.** Admission would establish that a provider approved a deposit at entry.
+  It cannot establish lawful origin or continued eligibility of each ancestor.
 - **Unaffected.** Policy notes and applications such as auctions need no change. Organizers can
   add their own KYC through controller credentials.
 - **Documents.** The GTM strategy, README and guide were updated to this model on 2026-09-27.

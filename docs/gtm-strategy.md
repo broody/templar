@@ -13,13 +13,11 @@ an auditor key over their private history and a proving service that sees their
 private inputs. Retain them through useful applications and a dependable
 product.**
 
-The competitive hook is deliberately direct: **STRK20's private DeFi, without
-the auditor key, and your data never leaves your device.** Templar operates
-within the law. Deposits are screened against sanctions lists before admission,
-and users can disclose their own history voluntarily. What Templar removes is
-any key or service that can open a user's private history. Controlled notes are
-the third product pillar, not a replacement for this hook and not a compliance
-product.
+**Private payments without an auditor key.** The V4 design keeps spend
+witnesses on the user's device and lets users decide what to disclose.
+Deposits, withdrawals and public DeFi operations still reveal metadata.
+Deposit screening is proposed. Controlled notes serve applications with
+specific settlement rules.
 
 The story has four parts:
 
@@ -59,8 +57,8 @@ infrastructure are expansion products, not prerequisites for the first launch.
 **Longer description — target positioning, subject to qualification**
 
 > Templar is an independent private token pool built on Starknet's Cairo and
-> S-two infrastructure. It has no auditor key, keeps private inputs on the
-> user's device, and screens deposits against sanctions lists before admission.
+> S-two infrastructure. It has no auditor key and aims to keep spend witnesses on
+> the user's device. Screening public deposits before admission is proposed.
 > It supports ordinary private payments and DeFi return flows, and extends the
 > model with contract-controlled notes for private applications.
 
@@ -70,13 +68,10 @@ feature parity or official StarkWare endorsement.
 
 ### What the competitive comparison can establish
 
-STRK20's published model requires viewing-key registration and encryption to a
-master key, with an operational process for scoped disclosure. It also describes
-deposit screening. Templar screens deposits too, so the contrast is the auditor
-key and who sees private inputs, not screening. Contrast that architecture
-accurately, including its stated safeguards; do not present it as an
-undisclosed exploit or ordinary public access to everyone's funds.
-[STRK20 compliance architecture](https://www.starknet.io/blog/compliance-layer-onchain-privacy-strk20/)
+[STRK20's published model](https://strk20.starknet.io/docs/compliance) encrypts
+each account's viewing key to a common auditor and specifies scoped disclosure
+on lawful request. It also enforces deposit screening. Templar V4 has neither
+viewing-key escrow nor a live admission gate.
 
 Templar derives from the open-source privacy implementation and reuses native
 virtual-OS/proof-verification infrastructure. That is a concrete engineering
@@ -86,8 +81,8 @@ lineage, not an inheritance of every upstream security property or audit.
 | Use | Avoid |
 | --- | --- |
 | Built on established Starknet proving infrastructure | Templar inherits all STRK20 security guarantees |
-| No auditor key; deposits screened before admission | Compliance-free, unscreened, or exempt from legal obligations |
-| Operates within the law; voluntary disclosure of your own history | Untraceable by law enforcement, or a way around sanctions |
+| No auditor key. Screening proposed for public deposits | Claims of implemented screening on V4 or exemption from legal obligations |
+| Voluntary disclosure with a specific scope | Untraceable by law enforcement, or a way around sanctions |
 | Independent implementation with a different privacy model | Official STRK20 successor or StarkWare-endorsed product |
 | State exactly what is hidden and from whom | Untraceable, zero metadata, or guaranteed anonymity |
 | Contract-controlled spending on selected notes | Controlled notes are a pool-wide audit or compliance layer |
@@ -95,16 +90,15 @@ lineage, not an inheritance of every upstream security property or audit.
 
 ### Compliance model and viewing keys
 
-The founder's direction: **no global or auditor viewing key**, and Templar
-operates within the law.
+The founder's direction is **no global or auditor viewing key**. Confirm the
+operating model and its legal obligations with counsel.
 
-- **Voluntary per-account viewing keys stay.** Incoming and full keys are held
-  by the user and shared only by the user, for example to answer an exchange's
-  source-of-funds request ([SDK spec §4.2](sdk-spec.md)). They are not an
-  auditor path.
-- **Deposits are admitted after sanctions screening and a hold**, and value can
-  enter through DeFi only by allowlisted fair-value adapters
-  ([ADR-0028](adr/0028-deposit-admission-and-screening.md)).
+- **Prefer the smallest disclosure.** The [reference](../bench/wallet-formats/README.md#disclosing-one-output)
+  opens one output's asset and amount. Voluntary [account viewing keys](wallet-formats-spec.md#8-viewing-keys)
+  grant ongoing access. Neither proves the origin of merged funds.
+- **Admission remains a proposal.** Compare [holding deposits for review](adr/0028-deposit-admission-and-screening.md)
+  with [checking authorization before funding](adr/0031-screening-and-mergeable-notes.md).
+  Qualify DeFi returns separately before making claims about external value.
 - **Never market the absence of compliance controls.** In enforcement cases
   against Samourai and Tornado Cash, prosecutors used marketing and internal
   messages as evidence of intent. Keep public and internal messaging consistent
@@ -255,9 +249,8 @@ cover more than one role.
 - Qualify latency, devices, supported tokens/accounts, relayer behavior, and
   capacity under realistic load; clearly distinguish client proving from total
   time to accepted settlement.
-- Deposit admission, sanctions screening, the admission rate limit and the
-  adapter allowlist ([ADR-0028](adr/0028-deposit-admission-and-screening.md))
-  are live and tested on the exact release path, together with sanctions checks
+- Verify deposit admission, sanctions screening, rate limits and coverage of
+  every enabled adapter on the exact release path. Test the sanctions checks
   and geoblocking in every operated service.
 - Have counsel assess the intended operating model, service roles, marketing,
   jurisdictions, and any incentive/token plans. That includes:
@@ -382,9 +375,8 @@ technical dependency log instead of turning rollout issues into accusations.
 - [ ] Product/engineering: freeze the initial dapp's supported flows, existing
   wallet connections, private-note key/recovery UX, and proving requirements;
   keep standalone wallet and public infrastructure launches out of that scope.
-- [ ] Product/engineering: implement ADR-0028 (deposit admission, sanctions
-  screening, admission rate limit, allowlisted adapters) and keep public docs
-  consistent with it.
+- [ ] Product/engineering: decide between ADR-0028 and ADR-0031, implement
+  and test the selected admission policy, and keep public docs consistent with it.
 - [ ] Business development: brief Chainalysis, TRM and Elliptic before mainnet
   (addresses, admission policy, disclosure features) and ask how they will
   classify Templar.

@@ -1,7 +1,7 @@
 ---
 showAskAi: false
 title: Privacy & trust
-description: What a cloaked receiving address reveals, what the chain exposes, and the remaining trust boundaries.
+description: What a receiving address reveals, what the chain exposes, and the remaining trust boundaries.
 ---
 
 # Privacy & trust
@@ -15,12 +15,14 @@ Templar is based on [StarkWare's starknet-privacy](https://github.com/starkware-
 | Role | Templar's architecture |
 | --- | --- |
 | Mandatory auditor | No global auditor key or mandatory viewing-key disclosure. Incoming and full viewing capabilities are shared only by the user. |
-| Deposit screening | A deposit waits as pending until a list provider admits it, after sanctions screening and a short hold that is longer for large deposits. The provider sees only public deposit data: the funding address, asset and amount. It cannot touch notes already in the pool, and a pending deposit can always be refunded to its sender. Value from DeFi enters only through allowlisted adapters that cap proceeds at fair value. |
-| Proving operator entrusted with private inputs | The holder proves on their own device. With Blake2s notes, no server takes part in proving. With M31 notes, a wrapping server, which anyone can run, receives only an already zero-knowledge proof and public data, never the witness, and learns nothing about who spends. |
+| Deposit screening | Pool V4 immediately publishes ERC20 and NFT deposits. It has no admission provider or pending deposits. Open-note funding checks the proceeds received and the user's minimum. It imposes no fair-value ceiling. |
+| Proving | The V4 design keeps spend witnesses on the holder's device. The earlier M31 wrapping server receives a client proof and public data. A server may also see network metadata. |
 
-Screening applies only when value enters the pool. Spending ordinary notes needs no auditor, screener, or controller approval. Starknet verification, token behavior, pool configuration, and the list provider's admission decisions remain part of the trust model. The [upstream comparison](/comparison) explains the corresponding hosted services and contract roles.
+The proposed admission designs would check new public funding and give the provider no authority over ordinary transfers or withdrawals. That would give the provider a veto on entry. It would also leave the pool unable to revoke individual origins after a merge. See the [upstream comparison](/comparison) for the distinction between screening a deposit and holding a copy of a viewing key.
 
-## Sharing a cloaked address does not expose a public balance
+## Receiving addresses and public registration
+
+V4 publishes the registered Starknet address, its receiving identity and public encryption keys. Registration reveals participation. The pool does not publish an address-to-balance mapping. An RPC request for a recipient's entry can reveal who interests the payer.
 
 A payer knows the address they were given and the payment they create. That does not give them the recipient's spending secret, viewing keys, or a way to derive that note's eventual nullifier. Other observers see a randomized commitment and encrypted note, without a stable recipient identifier.
 
@@ -34,25 +36,26 @@ People who receive the same address off-chain can compare it and recognize the s
 | Input leaf positions and membership paths | Required to prove | RPC queries may expose interest in them | Hidden by the proof |
 | Receiving address and output opening | Recipient knows the decrypted note | Payer knows its output; authorized viewers can inspect receipts | No plaintext private-recipient field or private note amount |
 | Commitments, delivery digests, ciphertexts, and leaf positions at creation | Yes | Anyone can download them | Yes |
-| Nullifiers at spend | Owner can derive them | Full viewers can derive them for received notes | Yes |
+| Nullifiers at spend | Owner can derive them for ordinary notes | Full viewers can derive them for received ordinary notes | Yes |
 | Spend root | Yes | Anyone can observe it | Yes |
-| Spend asset and real input and output counts | Yes | Hidden for in-pool transfers; the asset is public on withdrawal or execution | Only on exit |
-| Client proof and its public statement | Created on the device | The wrapping server receives them, with the client's network metadata | The statement's fields appear in the transaction |
-| Bound account of an existing-wallet spend | Yes | The prover server and relayer learn it; the wallet vendor sees the signed pool and exit fields | No |
+| Ordinary spend asset and real note counts | Yes | An observer sees the padded shape | Asset on withdrawal or execution, real counts hidden |
+| Proof and public statement | Created on the device in V4 | A relayer may receive the proof and network metadata | The public statement's fields appear in the transaction |
 | Deposit token, amount, and funding account | Yes | Anyone can observe them | Yes |
 | External call, return token and amount, and linked return deposit | Yes | Anyone can observe them | Yes |
 | Withdrawal token, amount, and destination | Yes | Anyone can observe them | Yes |
 | Transaction sender, fees, ordering, and timing | Yes | Anyone can observe them | Yes |
 
-An in-pool transfer publishes neither its asset nor how many real inputs and outputs it has: every spend shows two nullifiers and two outputs, and the asset appears only when value leaves the pool ([assets](/architecture/assets)). Amounts of ordinary private-payment outputs remain inside the witness and encrypted payloads. Open-note funding amounts are public. Public movements and surrounding activity can still reveal or suggest those amounts.
+An ordinary [in-pool transfer](/architecture/assets) always shows two nullifiers and two outputs. Their amounts remain inside the witness and encrypted payloads. Open-note funding amounts are public. Public movements and surrounding activity can still suggest private amounts.
 
-## Existing wallets add no link
+## Submission can link activity
 
-A Ready or Braavos account never authorizes a spend: the Templar key does, inside the client proof. So the prover server learns nothing about the spender, whichever wallet the user connects. The connected account is public where it acts on chain: its deposits, the withdrawals it receives, and any payment it makes. Keeping it unlinked from spends is the application's job: no session reaches the prover server or the relayer, and the connected account never submits a spend by default. See [existing wallets](/architecture/existing-wallets).
+The Templar spending secret authorizes an ordinary spend inside the proof. Submitting directly from a connected account makes that account visible. A relayer can separate the public submitter from the spender, but shared sessions, address lookups or timing may still link activity. See [existing wallets](/architecture/existing-wallets).
 
 ## Viewing keys are sensitive capabilities
 
-Incoming view reveals receipts. Full view additionally reveals their spent status for the address in scope, enabling a watch-only balance. Neither authorizes spending. A copied key can continue to reveal past and future receipts to the same address; deleting a local export does not revoke copies.
+In the V4 reference, incoming view reveals external receipts. Full view adds change and spent status for ordinary notes. Neither identifies all payees, verifies all policy activity or establishes the original sources of merged funds. Neither authorizes spending. Copies can continue to reveal past and future activity within their scope, even after the user deletes a local export.
+
+The wallet reference can instead disclose the asset and amount committed at one leaf. This links the disclosure to a public transaction. Verification requires an independently authenticated event. A match cannot establish who paid whom, successful delivery or ownership.
 
 A compromise of the long-lived decryption key exposes historical ciphertexts encrypted to it. Fresh ephemeral sender keys do not provide forward secrecy against that compromise. Rotation needs new authenticated receiving material and continued recovery of old addresses. See [receiving and recovery](/architecture/receiving).
 

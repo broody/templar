@@ -222,6 +222,17 @@ Templar post-quantum secure (PQS).
 
 ### Before any real value
 
+- [ ] **Research indefinite exclusion after a merge.** Resume from the
+  [provenance handoff](bench/provenance/README.md). Test what a recipient can infer before
+  and after a flag, and whether a restored wallet can isolate the affected amount without
+  contacting the sender. Compare against a finite review window before changing R0.
+- [ ] **Choose the admission rule.** Compare [approval before funding](docs/adr/0031-screening-and-mergeable-notes.md)
+  with [a pending deposit and hold](docs/adr/0028-deposit-admission-and-screening.md).
+  If new flags must follow private payments, compare [finite and indefinite exclusion
+  after merging](docs/reviews/mergeable-provenance-research.md) before fixing the note format.
+  Confirm which evidence accepting services need. Specify, review and test every external
+  credit path, including NFT hooks and DeFi returns. Test that previously admitted notes
+  still merge, withdraw and refund under their own rules during a screening outage.
 - [ ] **Device-side privacy.** The witness's privacy rests on StarkWare's recursion blinding, as a
   locally proved STRK20 transaction's does. That blinding must be reviewed.
 - [ ] **An external audit.**
@@ -657,7 +668,7 @@ qualification gates the default wallet batch size.
 - [x] **Specify return notes and the upstream adapter boundary.** Adopt `ReturnNote`
   internally and retain `OpenNoteDeposit` at the compatibility boundary.
   [ADR-0023](docs/adr/0023-return-notes-and-adapter-compatibility.md) and the
-  [return-note specification](docs/return-note-spec.md) define atomic funding,
+  [open-note specification](docs/open-note-spec.md) define atomic funding,
   exact intent binding, recovery, and combined output limits.
   The [reference](bench/return-note-e2e/README.md) passes unchanged upstream Ekubo
   execution, fresh recovery and a private payment on Sepolia: two native spends,
