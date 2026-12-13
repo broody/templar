@@ -12,13 +12,13 @@ import { Flow } from '../components/Flow'
 
 <p className="guide-lead">Templar is an experimental private token pool on Starknet. A wallet can combine two notes of the same asset into one payment, even when they came from separate deposits.</p>
 
-Templar is based on [StarkWare's starknet-privacy](https://github.com/starkware-libs/starknet-privacy). Its V4 design keeps spend witnesses on the user's device and has no auditor key. Deposit screening is proposed. The [trust model](/architecture/privacy#trusted-roles) explains what Pool V4 enforces today.
+Templar is based on [StarkWare's starknet-privacy](https://github.com/starkware-libs/starknet-privacy). Its V4 design keeps spend witnesses on the user's device and has no auditor key. The standard pool admits deposits without screening. Two [local pilots](/architecture/privacy#deposit-review) add shared admission limits and, in one mode, provisional payments.
 
 The [Starknet Privacy comparison](/comparison) shows how the two designs differ in trust, note handling, supported flows, and client responsibilities.
 
-The pool holds ERC20, ERC721 and ERC1155 tokens. A user's private balance is the sum of the unspent **notes** they control. Each note describes some value and a spending condition. The chain stores a cryptographic commitment to the note rather than a private balance indexed by wallet address.
+The standard pool holds ERC20, ERC721 and ERC1155 tokens. A user's private balance is the sum of the unspent **notes** they control. Each note describes some value and a spending condition. The chain stores a cryptographic commitment to the note rather than a private balance indexed by wallet address.
 
-To pay someone, a holder consumes existing notes and creates fresh encrypted notes for the recipient and, when needed, change. A zero-knowledge proof establishes ownership, membership in the pool, and conservation of value. The pool binds the proof to the exact operation and publishes the encrypted outputs atomically. The recipient discovers them later using their wallet keys.
+Once the recipient registers a Starknet address, a payer can send to it while the recipient is offline. The payer consumes existing notes and creates fresh encrypted notes for the recipient and, when needed, change. A zero-knowledge proof establishes ownership, membership in the pool, and conservation of value. The pool binds the proof to the exact operation and publishes the encrypted outputs atomically. The recipient discovers them later using their wallet keys.
 
 <Flow steps={[
   { title: 'Prepare privately', detail: 'Select inputs, a receiving address and amount. Encrypt fresh outputs.' },

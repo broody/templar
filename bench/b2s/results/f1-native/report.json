@@ -1,0 +1,87 @@
+{
+  "scope": "Synthetic F1 virtual OS, local Outis small verifier",
+  "os": {
+    "binary": "templar-os-runner",
+    "sequencer": "broody/sequencer@625929ac645c399f2481fb2b65ffdd14702aa525",
+    "version": "0.1.0",
+    "virtual_os_program": "0x53f6c9fcfd31d27279ff7d7e422b44623550a732b59fe193354a7316a96daa1"
+  },
+  "class_sha256": "1742eed1918d1158489fae6e3720ac2160374a3da111300ae8a68e86e709d3c4",
+  "authority": {
+    "compiled_class_v2": "0x2be71148fc97fef8bbcc5f97802de57a3401f0683b0d64552de3d5c086458de",
+    "constructor_calldata": [],
+    "deployer": "0x0",
+    "os_config_hash": "0x57ed4d5e20d617d8cc087a5882eae4f71d005172326be6439b2e1fd8b4dc57",
+    "pool": "0x456",
+    "salt": "0x4d33315f415050454e445f464958545552455f5631",
+    "statement": "0x3f5afb82261c32566e6ec61db5e17ad39bf0682f2f83dcfd96e24824a5c7f31",
+    "statement_class": "0x210438cec399b816bf3650d80fcdac626f14054543251d1d5e2f0556088875e"
+  },
+  "base_hash": "0x591b0bfee64f562ae248ee8e5221114de8e1efd13774f10b8b21bbca9c78e54",
+  "base_block": 100,
+  "fixture_sha256": "e1cfc71a03849b4f50deec1503caab31ded928de23c1dc445974cda14aabdd77",
+  "threads": "16",
+  "cases": {
+    "payment": {
+      "changed_output_rejected": true,
+      "flipped_byte_rejected": true,
+      "proof_bytes": 232378,
+      "prove_seconds": 5.909110429,
+      "truncated_rejected": true,
+      "valid": true,
+      "verify_seconds": 0.09555459,
+      "peak_rss_kib": 2252324,
+      "os_steps": 188140,
+      "lean_match": true,
+      "binding": "0x7c3da1325c99d09e68d9b24270fc80ca444dc0fca605ac2711bdcd0ce054489",
+      "message_hash": "0x20c8499a3e86d06ddece974e6f61d7898d9992b2e40c1e5295a4f6a5fa3245f",
+      "proof_sha256": "c7444c9fddf8bae3cc3de895132a6cd1cfcfc4549fa20777c527845d278c6ec1"
+    },
+    "forward": {
+      "changed_output_rejected": true,
+      "flipped_byte_rejected": true,
+      "proof_bytes": 234998,
+      "prove_seconds": 5.733198407,
+      "truncated_rejected": true,
+      "valid": true,
+      "verify_seconds": 0.096259762,
+      "peak_rss_kib": 2399724,
+      "os_steps": 188109,
+      "lean_match": true,
+      "binding": "0x3fe9c832aa4478a80b852791a9456f2b56bb98e227f26581dc5ffe06128c271",
+      "message_hash": "0x12a58da8c82326c1eab34ac414c434b16d2d0b411937660ff2da874dd2d2a8d",
+      "proof_sha256": "5db8011a27bb297687796dc09c67ac17019cd383e64fdb3be7fa49e85760e05b"
+    },
+    "partial-exit": {
+      "changed_output_rejected": true,
+      "flipped_byte_rejected": true,
+      "proof_bytes": 230987,
+      "prove_seconds": 5.56562881,
+      "truncated_rejected": true,
+      "valid": true,
+      "verify_seconds": 0.09475989,
+      "peak_rss_kib": 2394396,
+      "os_steps": 187751,
+      "lean_match": true,
+      "binding": "0x6680b1b7660322661916843258328943113fdd67649de8b80526ab6f8c210f",
+      "message_hash": "0x7395d5b0ca11e92fde27bf7a64358d006f8a5adb274f7e79ca09473b1861fa3",
+      "proof_sha256": "745f85990ac144e16a17f050d9b945eea09e3da2f95b8fece0224a89621a3ad6"
+    },
+    "offline-carry": {
+      "changed_output_rejected": true,
+      "flipped_byte_rejected": true,
+      "proof_bytes": 228195,
+      "prove_seconds": 5.974791746,
+      "truncated_rejected": true,
+      "valid": true,
+      "verify_seconds": 0.101553639,
+      "peak_rss_kib": 2390324,
+      "os_steps": 187248,
+      "lean_match": true,
+      "binding": "0x34e64effc711225aa00584d77a68c3935aec5c5e069f4892b441ee0d27a6494",
+      "message_hash": "0x268427d9316b531c194072f8748980d029e59e9d4b749781b51e13b7e0e6b42",
+      "proof_sha256": "60ce645ef2d30c77323405baf0956ba14bc6deb1fb50051e96923f86cf04dc9c"
+    }
+  },
+  "replay_sha256": "e585a210151fdd0b0e4f71310e10530d762f2debe493809a1765d613dedbe47a"
+}

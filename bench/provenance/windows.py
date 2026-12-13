@@ -1,0 +1,199 @@
+"""Finite review research. Integer hours and amounts, no proof or network.
+
+Run python3 -I bench/provenance/windows.py from the repository root.
+"""
+import sys
+from bisect import bisect_right
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+from random import Random
+from statistics import median
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from model import Origin, positive_int
+from sensitivity import SEEDS, TRACES, row, schedule, table
+
+HOURS = (1, 6, 24, 48, 72, 168, 336)
+
+
+@dataclass(frozen=True)
+class Admission:
+    """Trusted registry record. Origins can coexist under different terms."""
+    history: Origin
+    review: int
+
+    def __post_init__(self):
+        if not positive_int(self.review):
+            raise ValueError("invalid review duration")
+
+    @property
+    def cutoff(self):
+        return self.history.admitted + self.review
+
+    def status(self, day, window, live=True):
+        # Adapter for model.partition. The pool's current window cannot amend a deposit.
+        return self.history.status(day, self.review, live)
+
+
+@dataclass(frozen=True)
+class Invoice:
+    """Maximum hours left to cutoff and percentage provisional by face value."""
+    remaining: int
+    percent: int
+
+    def portions(self, due, value, review):
+        """For each portion, return latest acceptable admission hour and amount."""
+        if (type(self.remaining) is not int or self.remaining < 0
+                or type(self.percent) is not int or not 0 <= self.percent <= 100
+                or not positive_int(value) or not positive_int(review)):
+            raise ValueError("invalid terms")
+        flexible = value * self.percent // 100
+        if flexible < value:
+            yield due - review, value - flexible
+        if flexible:
+            yield due - review + min(review, self.remaining), flexible
+
+
+FINAL = Invoice(0, 0)
+LIMITED = Invoice(24, 25)
+
+
+def plan(events, review, terms):
+    """Minimum final opening balance, then minimum provisional face value sent.
+
+    One fixed review length, fresh deposits, immediate positive seals, no flags.
+    All orders must clear at their stated times. Divisible balance with no note,
+    input or output limits. Each invoice uses its own terms. Offline planning.
+    """
+    credits = Counter()
+    requests = []
+    terms = iter(terms)
+    for hour, amount, _ in events:
+        if amount > 0:
+            credits[hour] += amount
+        else:
+            for latest, quantity in next(terms).portions(hour, -amount, review):
+                requests.append((latest, hour - review, quantity))
+    requests.sort()
+    # All acceptable funding sets are prefixes. The largest shortfall over
+    # prefixes is necessary and sufficient for all invoices to be paid.
+    times = sorted(credits)
+    opening = deficit = i = 0
+    for latest, _, quantity in requests:
+        while i < len(times) and times[i] <= latest:
+            deficit -= credits[times[i]]
+            i += 1
+        deficit += quantity
+        opening = max(opening, deficit)
+
+    if opening:
+        # A final opening balance is eligible even at the earliest deadline.
+        times.insert(0, -review)
+        credits[-review] = opening
+    provisional = 0
+    for latest, final_by, quantity in requests:
+        while quantity:
+            # Prefer the newest already-final credit. Otherwise the newest
+            # eligible provisional credit leaves older money for later requests.
+            index = bisect_right(times, final_by) - 1
+            if index < 0:
+                index = bisect_right(times, latest) - 1
+            assert index >= 0
+            hour = times[index]
+            take = min(credits[hour], quantity)
+            if hour > final_by:
+                provisional += take
+            quantity -= take
+            credits[hour] -= take
+            if not credits[hour]:
+                times.pop(index)
+    return opening, provisional
+
+
+def final_reserve(events, review, cadence):
+    """Final-only control. Publish at the first cadence tick at or after cutoff."""
+    ledger = Counter()
+    for hour, amount, _ in events:
+        if amount > 0:
+            hour = ((hour + review + cadence - 1) // cadence) * cadence
+        ledger[hour] += amount
+    balance = needed = 0
+    for hour in sorted(ledger):
+        balance += ledger[hour]
+        needed = max(needed, -balance)
+    return needed
+
+
+def trials(trace):
+    for seed in SEEDS:
+        events = schedule(trace, seed)
+        rng = Random(10000 + seed)
+        mix = [rng.randrange(2) for _, amount, _ in events if amount < 0]
+        total = sum(-amount for _, amount, _ in events if amount < 0)
+        yield events, mix, total
+
+
+def main():
+    schedules = {trace: list(trials(trace)) for trace in TRACES}
+    print("# Flexible review windows")
+    print()
+    print("Generated by [windows.py](windows.py). See [method and interpretation]"
+          "(../../docs/reviews/flexible-review-windows.md).")
+    print("Each wallet uses 32 paired synthetic 52-week schedules."
+          " All incoming funds are new deposits. Every review clears.")
+    print("\n## Meeting every deadline")
+    print("\nFor each run, minimize opening final units, then the provisional share of"
+          " annual payments by amount at that balance. Each pair shows the separate"
+          " medians of those results. They may come from different runs. Shares are"
+          " rounded to two decimals. The planner knows all invoices in advance."
+          " Seals arrive at cutoff.\n")
+    print("Limited allows up to 25% of each invoice with at most 24 hours to cutoff."
+          " Mixed assigns each invoice either final-only or unrestricted with equal"
+          " probability. Open accepts any eligible provisional payment.")
+    table(["Trace", "Review hours", "Final only", "Limited", "Mixed", "Open"])
+    for trace, samples in schedules.items():
+        for review in HOURS:
+            unrestricted = Invoice(review, 100)
+            values = [[] for _ in range(4)]
+            for events, mix, total in samples:
+                for column, terms in zip(values, (
+                        [FINAL] * len(mix), [LIMITED] * len(mix),
+                        [unrestricted if accept else FINAL for accept in mix],
+                        [unrestricted] * len(mix))):
+                    opening, early = plan(events, review, terms)
+                    column.append((opening, early * 100 / total))
+            cells = []
+            for column in values:
+                opening, share = zip(*column)
+                cells.append(f"{median(opening):g} / {median(share):.2f}%")
+            row(trace, review, *cells)
+    print("\n## Which limit matters?")
+    print("\nMedian opening units when varying each invoice limit separately."
+          " The last two columns compare final-only with both limits together"
+          " on each schedule before aggregating.")
+    table(["Trace", "Review hours", "Final only", "Both limits", "24 h only",
+           "25% only", "Runs saving units (of 32)", "Median units saved"])
+    for trace, samples in schedules.items():
+        for review in (24, 72, 168):
+            limits = (FINAL, LIMITED, Invoice(24, 100), Invoice(review, 25))
+            values = [[plan(events, review, [terms] * len(mix))[0] for terms in limits]
+                      for events, mix, _ in samples]
+            saved = [strict - limited for strict, limited, _, _ in values]
+            row(trace, review, *(f"{median(col):g}" for col in zip(*values)),
+                sum(x > 0 for x in saved), f"{median(saved):g}")
+    print("\n## Publication cadence for final-only invoices")
+    print("\nMinimum opening final units, publishing at hour zero and each multiple of"
+          " the stated cadence. A seal at the deadline counts. No missed batches.")
+    table(["Trace", "Review hours", "On cutoff", "Every 6 h", "Every 24 h"])
+    for trace, samples in schedules.items():
+        for review in HOURS:
+            cells = []
+            for cadence in (1, 6, 24):
+                values = [final_reserve(events, review, cadence) for events, _, _ in samples]
+                cells.append(f"{median(values):g}")
+            row(trace, review, *cells)
+
+
+if __name__ == "__main__":
+    main()

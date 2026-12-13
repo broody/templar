@@ -1,4 +1,4 @@
-//! Routing adapter for a Pool V4 R0 or P1 verifier slot.
+//! Routing adapter for Pool V4. F1 uses a single frozen route.
 //!
 //! Each route pins eight fields: statement address, statement class, account message tag (for the
 //! direct Blake2s R0 statement, `'TMPZR0_DIRECT_B2S'`), OS program, proof version, proof variant,
@@ -62,7 +62,7 @@ pub mod RoutingAdapter {
         ContractAddress, SyscallResultTrait, get_block_timestamp, get_caller_address,
         get_contract_address,
     };
-    use crate::pool_v4::{IPoolV4Dispatcher, IPoolV4DispatcherTrait, R0, P1};
+    use crate::pool_v4::{IPoolV4Dispatcher, IPoolV4DispatcherTrait, R0, P1, F1};
     use crate::spend::IVerifier;
     use super::{IRoutingAdapter, MAX_PENDING, MAX_ROUTES, Route, RouteProposal};
 
@@ -121,8 +121,12 @@ pub mod RoutingAdapter {
     #[constructor]
     fn constructor(ref self: ContractState, pool: ContractAddress, kind: felt252, routes: Span<Route>) {
         assert(pool.into() != 0, 'ZERO_ADDRESS');
-        assert(kind == R0 || kind == P1, 'ADAPTER_KIND');
+        assert(kind == R0 || kind == P1 || kind == F1, 'ADAPTER_KIND');
         assert(routes.len() >= 1 && routes.len() <= MAX_ROUTES, 'ROUTE_COUNT');
+        if kind == F1 {
+            assert(routes.len() == 1, 'F1_ONE_ROUTE');
+            assert(*routes.at(0).account_tag == templar_b2s_relation::provisional::MESSAGE, 'F1_TAG');
+        }
         self.pool.write(pool);
         self.kind.write(kind);
         for route in routes {
@@ -234,6 +238,7 @@ pub mod RoutingAdapter {
         fn propose_route(ref self: ContractState, statement: ContractAddress, route: Option<Route>) {
             self.only_owner();
             self.only_active();
+            assert(self.kind.read() != F1, 'F1_FROZEN');
             match route {
                 Option::Some(r) => {
                     assert(r.statement == statement, 'ROUTE_KEY');
@@ -268,6 +273,7 @@ pub mod RoutingAdapter {
         fn apply_route(ref self: ContractState, statement: ContractAddress) {
             self.only_owner();
             self.only_active();
+            assert(self.kind.read() != F1, 'F1_FROZEN');
             let kind = self.proposal_kind.read(statement);
             assert(kind != NONE, 'NO_PROPOSAL');
             let eta = self.proposal_eta.read(statement);

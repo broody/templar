@@ -81,3 +81,33 @@ pub mod P1Statement {
         ).unwrap_syscall();
     }
 }
+
+/// Virtual-execution account for the F1 finite review relation.
+#[starknet::contract(account)]
+pub mod F1Statement {
+    use starknet::syscalls::{
+        get_class_hash_at_syscall, get_execution_info_v3_syscall, send_message_to_l1_syscall,
+    };
+    use starknet::{SyscallResultTrait, get_caller_address, get_contract_address};
+    use templar_b2s_relation::provisional::{MESSAGE, spend};
+
+    #[storage]
+    struct Storage {}
+
+    #[external(v0)]
+    fn __validate__(self: @ContractState, data: Span<felt252>) -> felt252 {
+        super::prove_only();
+        'VALID'
+    }
+
+    #[external(v0)]
+    fn __execute__(ref self: ContractState, data: Span<felt252>) {
+        assert(get_caller_address().into() == 0, 'OS_ONLY');
+        let chain = get_execution_info_v3_syscall().unwrap_syscall().tx_info.chain_id;
+        let [_, pool, binding] = spend(chain, data);
+        let class_hash = get_class_hash_at_syscall(get_contract_address()).unwrap_syscall();
+        send_message_to_l1_syscall(
+            0, array![class_hash.into(), MESSAGE, chain, pool, binding].span(),
+        ).unwrap_syscall();
+    }
+}

@@ -1,16 +1,18 @@
 # Mergeable notes with indefinite revocation
 
-Research handoff · 2026-12-13 · Pool V4 baseline `d65c65d`
+Research · 2026-12-13 · Pool V4 baseline `d65c65d`
 
-**Start here on the next machine.** Can a recipient merge value from different deposits,
+Can a recipient merge value from different deposits,
 restore the wallet from seed and later separate exactly the amount affected by a new flag,
 without learning which public deposits funded the payment? Keep proving local. No global
 viewing key, threshold decryption of wallet histories or routine disclosure to a provider.
 
-The next task is to write a privacy analysis and a worked example for **indefinite** checks.
-The [previous study](../../docs/reviews/mergeable-provenance-research.md) also considers a
-finite review window. Keep that as a fallback. No window, new note format or change to V4
-has been approved. No provenance circuit exists yet.
+The [privacy study](../../docs/reviews/indefinite-provenance.md) compares stable labels,
+fresh commitments, recursive proofs and a finite review window. A named flag can reveal an
+origin to a holder. Even before a flag, exact consolidation into a limited number of slots
+can reveal overlap. These simulations compare several alternatives. The subsequent
+[F1 pilot](../../docs/provisional.md) implements one finite-window design in a
+separate Pool V4 mode. No production window has been selected.
 
 ## Reproduce the starting point
 
@@ -37,69 +39,111 @@ trusts the registry and assumes the change belongs to the payer. It checks accou
   and checks aggregate value. [ADR-0031](../../docs/adr/0031-screening-and-mergeable-notes.md)
   covers admission alone. Neither enforces the research model.
 
-## First experiment on the next machine
+## Replay from seed
 
-Start with `test_merge_split_then_flag` in [check.py](check.py). That fixture uses seven
-days. Repeat it with `window=None` and a flag after day seven. Alice merges 350 A and
-250 B, pays Bob 400 and keeps 200. Bob restores from seed and authenticated public history
-after Alice goes offline and B is flagged. Run both allocations. Seed recovery is part of
-the new experiment, outside the existing Python model.
+The seven additional tests use `cryptography`, the Python dependency of the
+[wallet reference](../wallet-formats/README.md). Run them from the repository root.
 
-| What the payment committed to | Bob can still spend | Bob must retain | Alice must retain |
+```sh
+python3 -I bench/provenance/check_indefinite.py
+```
+
+[The replay](check_indefinite.py) repeats `test_merge_split_then_flag` with `window=None`
+and a flag on day 10. Alice merges 350 A and 250 B, pays Bob 400 and keeps 200. Bob restores
+from seed and simulated authenticated history after Alice goes offline and B is flagged.
+
+| Encrypted allocation | Bob can still spend | Bob must retain | Alice must retain |
 |---|---:|---:|---:|
 | 350 A + 50 B | 350 | 50 | 200 |
 | 150 A + 250 B | 150 | 250 | 0 |
 
-For each approach, write down exactly what Alice sends, what Bob recovers, what a provider
-publishes, what the next proof checks and what each party can infer. Repeat with an additional
-private hop before the flag. Verify that each holder can spend the unaffected portion and
-that all restricted portions still sum to 250. Include missing updates, an offline receiver,
-an unavailable provider and an attempted payment under an obsolete policy root.
+Both cases run again with Bob paying Carol 75 A and 25 B before the flag. The wallet
+reference recovers the encrypted data. The integer model checks the split and policy
+separately. V4 ignores these experimental extension bytes and cannot enforce the allocation.
+See the [worked example](../../docs/reviews/indefinite-provenance.md#restore-after-the-payer-goes-offline)
+for the results, failure cases and limits of the simulation.
 
-**Test the privacy limit first.** If the only public change names deposit B and Bob's available
-balance falls by 50, Bob can infer a connection to B. Even freshly randomized handles cannot
-hide that inference. Separate privacy before a flag from what the change in spendability
-necessarily reveals afterwards. Test whether two recipients can recognize the same origin
-before a flag, and what a provider colluding with a recipient or relayer could learn. Compare
-histories that have the same visible amounts, timing and permitted status changes.
+## Replay a year of wallet activity
 
-| Candidate | Question the worked example must answer |
-|---|---|
-| Stable opaque labels, the accounting baseline | Who can match two receipts or link a handle to its deposit? |
-| Fresh commitments per hop with updatable private witnesses | How does an offline recipient refresh eligibility without a stable visible identifier or a per-note lookup? |
-| Recursive proofs plus a committed map of origins to amounts | Where does the next holder get the exact split and fresh evidence after the sender disappears? How do storage and work grow? |
-| Finite window with a final decision | Which later flags become unenforceable? What happens if a decision never arrives? |
+The [wallet study](../../docs/reviews/provenance-wallet-year.md) compares 400 synthetic
+wallet years across five workloads. It counts payment and consolidation proofs, retries,
+funds held by the wallet and payees, and encrypted payload bytes. DeFi returns are
+represented by hypothetical direct receipts only. The replay generates no proofs.
 
-Use the [literature and information bound](../../docs/reviews/mergeable-provenance-research.md#can-recursive-proofs-remove-the-cap)
-as a starting point. Account separately for proof bytes, recipient data, public history,
-update traffic and any trusted service. A short proof about yesterday's policy does not
-establish today's eligibility. Flag any new cryptographic assumptions against Templar's
-post-quantum goals.
+```sh
+python3 -I bench/provenance/check_year.py
+python3 -I bench/provenance/year.py > /tmp/templar-year.csv
+diff -u bench/provenance/year.csv /tmp/templar-year.csv
+```
 
-**First deliverable** — save the comparison, concrete message flows, unavoidable disclosures
-and a recommendation in `docs/reviews/indefinite-provenance.md`. A counterexample that rules
-out a candidate is useful. If all candidates fail, identify the smallest concession needed
-before spending time on proofs.
+[Results](year.csv) include clean and stressed schedules with and without daily
+consolidation. For two origins per note, the third output saved proofs in 14 of
+80 comparisons and increased encrypted history in all 80. Daily consolidation
+reduced the number of live notes at the cost of more total proofs in 180 of 200
+comparisons.
 
-## Follow-up work if a candidate survives
+## Choosing a direction
 
-1. **Isolated Cairo prototype.** Follow [AGENTS.md](../../AGENTS.md) for independent math
-   review before cryptographic implementation and again after. Keep experiments under
-   `bench/provenance/`. Prove exact per-origin conservation, same spending authority for
-   held change, fresh policy binding and correct recovery. Check what fits in the
-   [wallet format](../../docs/wallet-formats-spec.md#64-plaintext-layout). Old wallets
-   ignore the 140-byte extension. Spending rules require a new note type.
-2. **Measure on the larger machine.** Use [the pinned tools](../b2s/.tool-versions) and
+The [engineering recommendation](../../docs/reviews/admission-recommendation.md)
+favors screening at entry and final ordinary notes. It leaves partner acceptance,
+the admission rule and deployment approval open.
+
+The [paired results](sensitivity.md) vary the share of new deposits, screening
+delays, opening reserves, payment sizes and the number of origins already in a
+receipt. They compare targeted merges with using the spare input on a payment
+that already creates change. A separate count shows when a third output matters.
+
+```sh
+python3 -I bench/provenance/check_sensitivity.py
+python3 -I bench/provenance/sensitivity.py > /tmp/templar-sensitivity.md
+diff -u bench/provenance/sensitivity.md /tmp/templar-sensitivity.md
+```
+
+## Flexible review windows
+
+The [finite review study](../../docs/reviews/flexible-review-windows.md) separates
+the pool's decision deadline from each recipient's willingness to accept funds
+before that deadline. [Results](windows.md) compare seven durations, different
+invoice limits and publication schedules. The offline planner minimizes the
+opening balance, then the amount paid provisionally. It assumes every deposit
+clears and ignores proof costs. The simulation allows an immediate positive seal
+at the cutoff tick. In F1, the reviewer can flag through the cutoff timestamp
+and can approve only strictly afterward. Nine tests include an exhaustive search over
+possible assignments in each of 3,200 small cases and checks on deposits
+retaining different review durations through transfers.
+
+```sh
+python3 -I bench/provenance/check_windows.py
+python3 -I bench/provenance/windows.py > /tmp/templar-windows.md
+diff -u bench/provenance/windows.md /tmp/templar-windows.md
+```
+
+## Pool-wide deposit spigot
+
+The [admission study](../../docs/reviews/deposit-spigot.md) tests whether the
+same shared budgets hold across funding addresses. Replay synthetic bursts and
+eight days of steady demand with different review lengths, then run eight tests.
+The model uses one asset and trusted events. No rates are calibrated.
+
+```sh
+python3 -I bench/provenance/spigot.py
+python3 -I bench/provenance/check_spigot.py
+```
+
+## Pilot and follow-up work
+
+The [Cairo implementation and Lean checks](../../docs/f1-native.md) cover the F1
+pilot with two inputs, three outputs and up to two origins per note. See the
+[settlement assumptions](../../docs/f1-native.md#pool-settlement) before using
+these results. The pilot has its own note commitment and recovery rules.
+
+1. **Measure on the larger machine.** Use [the pinned tools](../b2s/.tool-versions) and
    [baseline commands](../b2s/README.md#building-and-running-tests). Compare R0 2/2,
    2/3 with padding alone and 2/3 with provenance on the same host. Record hardware,
    versions, threads, peak memory, proving time, Blake compressions, payload size and gas.
    Run timed workloads in isolation. [Existing results](../b2s/README.md#proving) are
    reference measurements. The phone target is 3,276 Blake compressions.
-3. **Replay a year of wallet activity.** Compare 1, 7 and 30 days with indefinite checks
-   for consumers, merchants, payroll, unsolicited dust and DeFi returns. Track fragmented
-   balances, one-proof payments, retries, restricted amounts and restore cost. Treat external
-   value routes as unsupported until their accounting and source of funds are defined.
-4. **Decide the policy.** Establish what evidence accepting services need, review delays and
+2. **Decide the policy.** Establish what evidence accepting services need, review delays and
    false positives, and define appeals, outages and exit rights with counsel. Decide whether
    indefinite exclusion justifies the continuing provider power and privacy cost. Record the
    decision separately from the benchmark.

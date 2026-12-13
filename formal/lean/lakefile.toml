@@ -1,0 +1,13 @@
+name = "templar"
+version = "0.1.0"
+defaultTargets = ["Templar"]
+testDriver = "Tests"
+
+[[lean_lib]]
+name = "Templar"
+
+[[lean_lib]]
+name = "Tests"
+
+[[lean_exe]]
+name = "F1Check"

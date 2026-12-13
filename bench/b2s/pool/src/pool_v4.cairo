@@ -15,14 +15,16 @@
 //! - contact records (§7.2);
 //! - five running accumulators with per-stream counts and checkpoints (§7.3 to §7.5).
 //!
-//! Every other Pool V3 rule is kept unchanged: ERC20/ERC721/ERC1155 deposits and payouts, F17
+//! The default initializer keeps the existing rules for ERC20/ERC721/ERC1155 deposits and payouts, F17
 //! exact-balance checks, `valid_until` expiry with `E` and `Q`, one-time `initialize`, timelocked
-//! `propose`/`apply`/`cancel`, two-step ownership, events, views, and no fees or gating.
+//! `propose`/`apply`/`cancel`, two-step ownership, events and views.
+//! `initialize_gated` enables the admission pilot. `initialize_provisional` selects F1 only.
 use starknet::ContractAddress;
 
 /// The verifier kinds supported by Pool V4.
 pub const R0: felt252 = 'R0';
 pub const P1: felt252 = 'P1';
+pub const F1: felt252 = 'F1';
 
 /// A checkpoint of each accumulator every this many events of its stream (pool V4 spec §7.5).
 pub const CHECKPOINT_INTERVAL: u64 = 1024;
@@ -119,6 +121,13 @@ pub trait IPoolV4<TState> {
         p1_verifier: ContractAddress,
         shadow_classes: Span<starknet::ClassHash>,
     );
+    /// Alternative one-time bootstrap for the single-asset admission pilot.
+    fn initialize_gated(
+        ref self: TState,
+        r0_verifier: ContractAddress,
+        p1_verifier: ContractAddress,
+        config: crate::spigot::GateConfig,
+    );
     /// Proposes an owner change applicable within `[eta, eta + T]`.
     /// `key` is `R0` or `P1` (value: verifier address), or a shadow class hash (value: 1 or 0).
     fn propose(ref self: TState, key: felt252, value: felt252);
@@ -146,6 +155,9 @@ pub mod PoolV4 {
         ClassHash, ContractAddress, SyscallResultTrait, get_block_number, get_block_timestamp,
         get_caller_address, get_contract_address, get_tx_info,
     };
+    use templar_b2s_relation::provisional as f1;
+    use crate::provisional::ProvisionalSpend;
+    use super::F1;
     use crate::assets::{
         AssetInfo, ERC1155, ERC20, ERC721, IAssetReceiver, IERC1155Dispatcher,
         IERC1155DispatcherTrait, IERC1155_ID, IERC1155_RECEIVER_ID, IERC721Dispatcher,
@@ -153,7 +165,7 @@ pub mod PoolV4 {
         ISRC5DispatcherTrait, ISRC5_ID, asset_id, below_bound,
     };
     use crate::digest::{
-        DIGEST_FELTS, Digest, commitment, is_active, is_zero, read_digest, read_u256, to_u256,
+        DIGEST_FELTS, Digest, commitment, from_u256, node, is_active, is_zero, read_digest, read_u256, to_u256,
     };
     use crate::open_note::{
         COMPUTE, ExecutionIntent, INVOKE, MAX_NOTES, OpenNoteDeposit, hash_intent_of,
@@ -165,6 +177,9 @@ pub mod PoolV4 {
         IERC20Dispatcher, IERC20DispatcherTrait, IVerifierDispatcher, IVerifierDispatcherTrait,
         Spend, WORD_BOUND, compute_binding_and_deliveries, delivery_digest,
     };
+    use crate::spigot::{
+        self, Bucket, GateConfig, Grant, OrderKey, Request, Review, Usage, PAUSED,
+    };
     use crate::tree::tree_v4_component;
     use crate::tree::tree_v4_component::TreeV4InternalTrait;
     use super::{
@@ -174,6 +189,12 @@ pub mod PoolV4 {
     };
 
     component!(path: tree_v4_component, storage: tree, event: TreeEvent);
+
+    // Current bucket plus the full window of prior buckets, including the oldest overlap.
+    const HOUR_WIDTH: u64 = 300;
+    const HOUR_SLOTS: u64 = 13;
+    const DAY_WIDTH: u64 = 3600;
+    const DAY_SLOTS: u64 = 25;
 
     /// Hook `data`: two `inner` felts, then the ten-felt ciphertext.
     const HOOK_DATA_LEN: u32 = DIGEST_FELTS + 10;
@@ -188,7 +209,7 @@ pub mod PoolV4 {
     pub struct Storage {
         owner: ContractAddress,
         pending_owner: ContractAddress,
-        /// Keyed by verifier kind (`R0` or `P1`).
+        /// Keyed by verifier kind (R0 and P1, or F1 alone).
         verifiers: Map<felt252, ContractAddress>,
         /// Proposals keyed by a verifier kind or a shadow class hash. Zero eta means no proposal.
         pending_values: Map<felt252, felt252>,
@@ -201,6 +222,19 @@ pub mod PoolV4 {
         delivery_digests: Map<u64, felt252>,
         shadow_classes: Map<ClassHash, bool>,
         locked: bool,
+        // A nonzero version selects gated admission permanently at bootstrap.
+        gate_config: GateConfig,
+        gate_version: u64,
+        gate_mode: u8,
+        gate_serial: u64,
+        gate_last: u64,
+        gate_tight: bool,
+        gate_open: u128,
+        gate_buckets: Map<(u64, u64), Bucket>,
+        gate_grants: Map<OrderKey, Grant>,
+        gate_reviews: Map<u64, Review>,
+        origins: Map<u64, u32>,
+        decisions: Map<(u32, u32), u256>,
         assets: Map<felt252, AssetInfo>,
         contract_standard: Map<ContractAddress, u16>,
         held: Map<felt252, u256>,
@@ -226,6 +260,11 @@ pub mod PoolV4 {
     #[derive(Drop, starknet::Event)]
     pub enum Event {
         TreeEvent: tree_v4_component::Event,
+        GateConfigured: GateConfigured,
+        IncidentChanged: IncidentChanged,
+        Admission: Admission,
+        Decision: Decision,
+        ReviewClosed: ReviewClosed,
         NotePublished: NotePublished,
         NullifierSpent: NullifierSpent,
         Deposited: Deposited,
@@ -241,6 +280,41 @@ pub mod PoolV4 {
         RecipientRegistered: RecipientRegistered,
         ContactPublished: ContactPublished,
         PolicySettled: PolicySettled,
+    }
+
+    #[derive(Drop, starknet::Event, PartialEq, Debug)]
+    pub struct GateConfigured {
+        pub config: GateConfig,
+    }
+
+    #[derive(Drop, starknet::Event, PartialEq, Debug)]
+    pub struct IncidentChanged {
+        pub version: u64,
+        pub mode: u8,
+    }
+
+    #[derive(Drop, starknet::Event, PartialEq, Debug)]
+    pub struct Admission {
+        #[key]
+        pub serial: u64,
+        pub version: u64,
+        pub enhanced: bool,
+        pub cutoff: u64,
+    }
+
+    #[derive(Drop, starknet::Event, PartialEq, Debug)]
+    pub struct Decision {
+        #[key]
+        pub serial: u64,
+        pub origin: u32,
+        pub code: u8,
+        pub root: u256,
+    }
+
+    #[derive(Drop, starknet::Event, PartialEq, Debug)]
+    pub struct ReviewClosed {
+        #[key]
+        pub serial: u64,
     }
 
     #[derive(Drop, starknet::Event, PartialEq, Debug)]
@@ -404,9 +478,41 @@ pub mod PoolV4 {
             assert(self.assets.read(asset).standard == 0, 'ASSET_REGISTERED');
             self.record_standard(token, ERC20);
             let digest = delivery_digest(ciphertext);
+            let cm = if self.gate_version.read() != 0 {
+                let (serial, cutoff) = self
+                    .charge_admission(
+                        token,
+                        Request {
+                            funder: get_caller_address(),
+                            amount,
+                            inner: to_u256(inner),
+                            delivery: digest,
+                        },
+                    );
+                if self.provisional() {
+                    let origin: u32 = self.tree.tree_count.read().try_into().expect('TREE_FULL');
+                    self.origins.write(serial, origin);
+                    let value = f1::Value {
+                        total: amount,
+                        first: f1::Lot { amount, origin, cutoff },
+                        second: Default::default(),
+                    };
+                    f1::commitment(
+                        get_tx_info().unbox().chain_id,
+                        get_contract_address().into(),
+                        asset,
+                        inner,
+                        value,
+                    )
+                } else {
+                    self.note(asset, amount, inner)
+                }
+            } else {
+                self.note(asset, amount, inner)
+            };
             pull_exact(token, get_caller_address(), amount, 'DEPOSIT_AMOUNT');
             self.held.write(asset, self.held.read(asset) + amount.into());
-            self.publish(self.note(asset, amount, inner), digest, ciphertext);
+            self.publish(cm, digest, ciphertext);
             self.emit(Deposited { asset, amount });
             self.locked.write(false);
         }
@@ -416,6 +522,7 @@ pub mod PoolV4 {
             ciphertexts: Span<Span<felt252>>, proof: Span<felt252>,
         ) {
             self.start();
+            assert(!self.provisional(), 'F1_ONLY');
             let this = get_contract_address();
             assert(spend.chain == get_tx_info().unbox().chain_id, 'WRONG_CHAIN');
             assert(spend.pool == this, 'WRONG_POOL');
@@ -472,6 +579,7 @@ pub mod PoolV4 {
 
         fn apply_spend(ref self: ContractState, spend: Spend, proof: Span<felt252>) {
             self.start();
+            assert(!self.provisional(), 'F1_ONLY');
             assert(spend.intent == 0 && !is_active(spend.identity), 'INTENT_NEEDS_INVOKE');
             let (d0, d1) = self.verify_spend(@spend, proof);
             let pending = self.outputs(@spend, d0, d1);
@@ -490,6 +598,7 @@ pub mod PoolV4 {
             proof: Span<felt252>,
         ) {
             self.start();
+            assert(self.gate_version.read() == 0, 'GATE_EXTERNAL_ROUTE');
             let this = get_contract_address();
             assert(
                 spend.intent != 0
@@ -709,7 +818,7 @@ pub mod PoolV4 {
             shadow_classes: Span<ClassHash>,
         ) {
             self.only_owner();
-            assert(self.verifiers.read(R0).into() == 0, 'INITIALIZED');
+            assert(!self.initialized(), 'INITIALIZED');
             assert(self.tree.tree_count.read() == 0, 'TREE_NOT_EMPTY');
             assert(r0_verifier.into() != 0, 'ZERO_VERIFIER');
             assert(p1_verifier.into() != 0, 'ZERO_VERIFIER');
@@ -722,6 +831,16 @@ pub mod PoolV4 {
                 self.shadow_classes.write(*class_hash, true);
                 self.emit(ShadowClassSet { class_hash: *class_hash, allowed: true });
             }
+        }
+
+        fn initialize_gated(
+            ref self: ContractState,
+            r0_verifier: ContractAddress,
+            p1_verifier: ContractAddress,
+            config: GateConfig,
+        ) {
+            super::IPoolV4::initialize(ref self, r0_verifier, p1_verifier, array![].span());
+            self.install_gate(config);
         }
 
         fn propose(ref self: ContractState, key: felt252, value: felt252) {
@@ -779,7 +898,7 @@ pub mod PoolV4 {
         }
 
         fn get_verifier(self: @ContractState, kind: felt252) -> ContractAddress {
-            assert(is_kind(kind), 'VERIFIER_KIND');
+            assert(is_kind(kind) || kind == F1, 'VERIFIER_KIND');
             self.verifiers.read(kind)
         }
 
@@ -811,6 +930,342 @@ pub mod PoolV4 {
         }
     }
 
+    #[abi(embed_v0)]
+    impl SpigotImpl of spigot::ISpigot<ContractState> {
+        fn get_gate_config(self: @ContractState) -> GateConfig {
+            self.gate_config.read()
+        }
+
+        fn get_usage(self: @ContractState) -> Usage {
+            self.usage_at(self.gate_config.read(), get_block_timestamp())
+        }
+
+        fn get_grant(self: @ContractState, request: Request) -> Grant {
+            self.gate_grants.read(spigot::key(request))
+        }
+
+        fn get_review(self: @ContractState, serial: u64) -> Review {
+            self.gate_reviews.read(serial)
+        }
+
+        fn set_incident_mode(ref self: ContractState, expected_version: u64, mode: u8) {
+            let config = self.gate_admin();
+            assert(get_caller_address() == config.guardian, 'GATE_GUARDIAN');
+            assert(mode <= PAUSED, 'GATE_MODE');
+            self.check_version(expected_version);
+            // Even renewing the same mode invalidates all outstanding grants.
+            let version = expected_version + 1;
+            self.gate_version.write(version);
+            self.gate_mode.write(mode);
+            self.emit(IncidentChanged { version, mode });
+        }
+
+        fn authorize_deposit(
+            ref self: ContractState, request: Request, expected_version: u64, expires: u64,
+        ) -> u64 {
+            let config = self.gate_admin();
+            assert(get_caller_address() == config.screener, 'GATE_SCREENER');
+            self.check_version(expected_version);
+            assert(self.gate_mode.read() != PAUSED, 'GATE_PAUSED');
+            let now = get_block_timestamp();
+            assert(expires > now && expires - now <= config.approval_ttl, 'GATE_EXPIRY');
+            assert(
+                request.amount > 0
+                    && request.inner != 0
+                    && request.funder.into() != 0
+                    && request.delivery != 0,
+                'GATE_REQUEST',
+            );
+            let serial = self.gate_serial.read() + 1;
+            self.gate_serial.write(serial);
+            self
+                .gate_grants
+                .write(
+                    spigot::key(request),
+                    Grant { serial, version: expected_version, expires, enhanced: false },
+                );
+            serial
+        }
+
+        fn endorse_deposit(ref self: ContractState, request: Request, serial: u64) {
+            let config = self.gate_admin();
+            assert(get_caller_address() == config.reviewer, 'GATE_REVIEWER');
+            let key = spigot::key(request);
+            let mut grant = self.gate_grants.read(key);
+            spigot::check_grant(grant, self.gate_version.read(), get_block_timestamp());
+            assert(grant.serial == serial, 'GATE_SERIAL');
+            grant.enhanced = true;
+            self.gate_grants.write(key, grant);
+        }
+
+        fn revoke_deposit(ref self: ContractState, request: Request, serial: u64) {
+            let config = self.gate_admin();
+            let caller = get_caller_address();
+            assert(caller == config.screener || caller == config.reviewer, 'GATE_REVOKER');
+            let key = spigot::key(request);
+            assert(serial != 0 && self.gate_grants.read(key).serial == serial, 'GATE_SERIAL');
+            self.gate_grants.write(key, Default::default());
+        }
+
+        // Positive resolution releases the admission budget. In F1 it also seals the lot
+        // for retirement. No decision can change a rolling meter or recall an exit.
+        fn resolve_review(ref self: ContractState, serial: u64) {
+            let config = self.gate_admin();
+            assert(get_caller_address() == config.reviewer, 'GATE_REVIEWER');
+            let review = self.gate_reviews.read(serial);
+            assert(review.amount != 0, 'GATE_REVIEW');
+            assert(get_block_timestamp() > review.cutoff, 'GATE_CUTOFF');
+            if self.provisional() {
+                self.decide(serial, f1::SEALED);
+            }
+            self.gate_reviews.write(serial, Default::default());
+            self.gate_open.write(self.gate_open.read() - review.amount);
+            self.emit(ReviewClosed { serial });
+        }
+    }
+
+    #[generate_trait]
+    impl GateInternalImpl of GateInternalTrait {
+        fn install_gate(ref self: ContractState, config: GateConfig) {
+            spigot::validate(config);
+            let pool = get_contract_address();
+            assert(
+                pool != config.token
+                    && pool != config.screener
+                    && pool != config.reviewer
+                    && pool != config.guardian,
+                'GATE_SELF',
+            );
+            self.gate_config.write(config);
+            self.gate_version.write(1);
+            self.gate_last.write(get_block_timestamp());
+            self.emit(GateConfigured { config });
+        }
+
+        fn gate_admin(ref self: ContractState) -> GateConfig {
+            assert(!self.locked.read(), 'REENTRANCY');
+            assert(self.gate_version.read() != 0, 'GATE_DISABLED');
+            let now = get_block_timestamp();
+            assert(now >= self.gate_last.read(), 'GATE_CLOCK');
+            self.gate_last.write(now);
+            self.gate_config.read()
+        }
+
+        fn check_version(self: @ContractState, expected: u64) {
+            assert(self.gate_version.read() == expected, 'GATE_VERSION');
+        }
+
+        // Keep the entire oldest overlapping bucket. Each lookup checks its full
+        // epoch so a wrap after an idle period cannot resurrect an old charge.
+        fn volume(self: @ContractState, now: u64, width: u64, slots: u64) -> u128 {
+            let current = now / width;
+            let mut offset = 0;
+            let mut sum = 0;
+            while offset < slots && offset <= current {
+                let epoch = current - offset;
+                let bucket = self.gate_buckets.read((width, epoch % slots));
+                if bucket.epoch == epoch {
+                    sum += bucket.amount;
+                }
+                offset += 1;
+            }
+            sum
+        }
+
+        fn record_volume(ref self: ContractState, now: u64, width: u64, slots: u64, amount: u128) {
+            let epoch = now / width;
+            let key = (width, epoch % slots);
+            let prior = self.gate_buckets.read(key);
+            let amount = if prior.epoch == epoch {
+                prior.amount + amount
+            } else {
+                amount
+            };
+            self.gate_buckets.write(key, Bucket { epoch, amount });
+        }
+
+        fn usage_at(self: @ContractState, config: GateConfig, now: u64) -> Usage {
+            let version = self.gate_version.read();
+            assert(version != 0, 'GATE_DISABLED');
+            assert(now >= self.gate_last.read(), 'GATE_CLOCK');
+            let hour = self.volume(now, HOUR_WIDTH, HOUR_SLOTS);
+            let day = self.volume(now, DAY_WIDTH, DAY_SLOTS);
+            let tight = self.gate_tight.read()
+                && (spigot::above_reset(hour, config.hour) || spigot::above_reset(day, config.day));
+            Usage {
+                hour,
+                day,
+                unresolved: self.gate_open.read(),
+                tight,
+                mode: self.gate_mode.read(),
+                version,
+            }
+        }
+
+        fn charge_admission(ref self: ContractState, token: ContractAddress, request: Request) -> (u64, u64) {
+            let config = self.gate_config.read();
+            assert(token == config.token, 'GATE_TOKEN');
+            assert(self.gate_mode.read() != PAUSED, 'GATE_PAUSED');
+            let now = get_block_timestamp();
+            let key = spigot::key(request);
+            let grant = self.gate_grants.read(key);
+            spigot::check_grant(grant, self.gate_version.read(), now);
+            let usage = self.usage_at(config, now);
+            let amount = request.amount;
+            let tight = spigot::check_capacity(config, usage, amount, grant.enhanced);
+            let cutoff = now + config.review_seconds;
+            self.gate_grants.write(key, Default::default());
+            self.record_volume(now, HOUR_WIDTH, HOUR_SLOTS, amount);
+            self.record_volume(now, DAY_WIDTH, DAY_SLOTS, amount);
+            self.gate_tight.write(tight);
+            self.gate_last.write(now);
+            self.gate_open.write(usage.unresolved + amount);
+            self.gate_reviews.write(grant.serial, Review { amount, cutoff });
+            self
+                .emit(
+                    Admission {
+                        serial: grant.serial,
+                        version: grant.version,
+                        enhanced: grant.enhanced,
+                        cutoff,
+                    },
+                );
+            (grant.serial, cutoff)
+        }
+    }
+
+    #[abi(embed_v0)]
+    impl ProvisionalImpl of crate::provisional::IProvisional<ContractState> {
+        fn initialize_provisional(
+            ref self: ContractState, verifier: ContractAddress, config: GateConfig,
+        ) {
+            self.only_owner();
+            assert(!self.initialized(), 'INITIALIZED');
+            assert(self.tree.tree_count.read() == 0, 'TREE_NOT_EMPTY');
+            assert(verifier.into() != 0 && verifier != get_contract_address(), 'ZERO_VERIFIER');
+            self.install_gate(config);
+            self.verifiers.write(F1, verifier);
+            self.emit(VerifierChanged { kind: F1, verifier });
+        }
+
+        fn flag_review(ref self: ContractState, serial: u64) {
+            let config = self.gate_admin();
+            assert(self.provisional(), 'F1_DISABLED');
+            assert(get_caller_address() == config.reviewer, 'GATE_REVIEWER');
+            let review = self.gate_reviews.read(serial);
+            assert(review.amount != 0, 'GATE_REVIEW');
+            assert(get_block_timestamp() <= review.cutoff, 'F1_TOO_LATE');
+            // A flag is terminal. It does not release the unresolved principal.
+            self.decide(serial, f1::FLAGGED);
+        }
+
+        fn get_decision_node(self: @ContractState, level: u32, index: u32) -> u256 {
+            assert(self.provisional(), 'F1_DISABLED');
+            assert(level <= 32, 'F1_LEVEL');
+            self.decision_node(level, index)
+        }
+
+        fn apply_provisional(
+            ref self: ContractState, spend: ProvisionalSpend, proof: Span<felt252>,
+        ) {
+            self.start();
+            assert(self.provisional(), 'F1_DISABLED');
+            let now = get_block_timestamp();
+            assert(now >= self.gate_last.read(), 'GATE_CLOCK');
+            assert(now <= spend.through, 'F1_EXPIRED');
+            self.gate_last.write(now);
+            let block = get_block_number();
+            let q = self.quantum.read();
+            assert(spend.valid_until != 0 && block <= spend.valid_until, 'SPEND_EXPIRED');
+            assert(spend.valid_until % q == 0, 'VALID_UNTIL_GRID');
+            assert(spend.valid_until <= block + self.expiry_window.read() + q, 'VALID_UNTIL_AHEAD');
+            assert(self.tree.root_is_valid(spend.root), 'UNKNOWN_ROOT');
+            // Zero means that no decision authorizes a transfer or maturation.
+            assert(
+                spend.decisions == 0 || spend.decisions == self.decision_node(32, 0), 'F1_STALE',
+            );
+            let w = spend.withdrawal;
+            assert((w.recipient.into() != 0) == (w.amount != 0), 'BAD_WITHDRAWAL');
+            let chain = get_tx_info().unbox().chain_id;
+            let token: felt252 = self.gate_config.read().token.into();
+            let ctx = f1::Context {
+                pool: get_contract_address().into(),
+                token,
+                decisions: spend.decisions,
+                through: spend.through,
+                valid_until: spend.valid_until,
+                recipient: w.recipient.into(),
+                withdrawal: w.amount,
+            };
+            assert(spend.outputs.len() == 3, 'F1_OUTPUTS');
+            let mut published = array![];
+            let mut notes = array![];
+            for o in spend.outputs {
+                let delivery = delivery_digest(*o.ciphertext);
+                let cm = read_u256(*o.commitment);
+                published.append(f1::Published { commitment: cm, delivery });
+                notes.append((from_u256(cm), delivery, *o.ciphertext));
+            }
+            let binding = f1::binding(
+                chain, ctx, spend.root, spend.nf0, spend.nf1, published.span(),
+            );
+            let verifier = IVerifierDispatcher { contract_address: self.verifiers.read(F1) };
+            assert(
+                verifier.verify(proof, array![chain, ctx.pool, binding].span()), 'PROOF_REJECTED',
+            );
+            self.spend_nullifier(spend.nf0);
+            self.spend_nullifier(spend.nf1);
+            self.append_notes(notes.span());
+            if w.amount != 0 {
+                self.pay_out(token, w.recipient, w.amount);
+            }
+            self.locked.write(false);
+        }
+    }
+
+    #[generate_trait]
+    impl ProvisionalInternalImpl of ProvisionalInternalTrait {
+        fn provisional(self: @ContractState) -> bool {
+            self.verifiers.read(F1).into() != 0
+        }
+
+        fn initialized(self: @ContractState) -> bool {
+            self.verifiers.read(R0).into() != 0 || self.provisional()
+        }
+
+        fn decision_node(self: @ContractState, level: u32, index: u32) -> u256 {
+            let value = self.decisions.read((level, index));
+            if value == 0 {
+                to_u256(crate::tree::zero_digest(level))
+            } else {
+                value
+            }
+        }
+
+        // The tree's only mutations are zero -> flagged and zero -> sealed.
+        fn decide(ref self: ContractState, serial: u64, code: u8) {
+            let origin = self.origins.read(serial);
+            assert(self.decisions.read((0, origin)) == 0, 'F1_DECIDED');
+            let mut cur: u256 = code.into();
+            let mut index = origin;
+            self.decisions.write((0, index), cur);
+            for level in 0..32_u32 {
+                let other = from_u256(self.decision_node(level, index ^ 1));
+                let here = from_u256(cur);
+                cur =
+                    if index % 2 == 0 {
+                        to_u256(node(level, here, other))
+                    } else {
+                        to_u256(node(level, other, here))
+                    };
+                assert(cur != 0, 'F1_ZERO_NODE');
+                index /= 2;
+                self.decisions.write((level + 1, index), cur);
+            }
+            self.emit(Decision { serial, origin, code, root: cur });
+        }
+    }
+
     /// Push deposits of ERC721 and ERC1155, plus SRC5 interface answers.
     #[abi(embed_v0)]
     impl ReceiverImpl of IAssetReceiver<ContractState> {
@@ -822,6 +1277,7 @@ pub mod PoolV4 {
             data: Span<felt252>,
         ) -> felt252 {
             self.start();
+            assert(self.gate_version.read() == 0, 'GATE_EXTERNAL_ROUTE');
             let contract = get_caller_address();
             let (inner, ciphertext) = parse_hook_data(data);
             let asset = self.register_asset(ERC721, contract, token_id);
@@ -844,6 +1300,7 @@ pub mod PoolV4 {
             data: Span<felt252>,
         ) -> felt252 {
             self.start();
+            assert(self.gate_version.read() == 0, 'GATE_EXTERNAL_ROUTE');
             let contract = get_caller_address();
             let amount: u128 = value.try_into().expect('AMOUNT_RANGE');
             assert(amount != 0, 'BAD_DEPOSIT');
@@ -875,8 +1332,9 @@ pub mod PoolV4 {
 
         fn supports_interface(self: @ContractState, interface_id: felt252) -> bool {
             interface_id == ISRC5_ID
-                || interface_id == IERC1155_RECEIVER_ID
-                || interface_id == IERC721_RECEIVER_ID
+                || (self.gate_version.read() == 0
+                    && (interface_id == IERC1155_RECEIVER_ID
+                        || interface_id == IERC721_RECEIVER_ID))
         }
     }
 
@@ -911,7 +1369,7 @@ pub mod PoolV4 {
     impl InternalImpl of InternalTrait {
         /// Enforces the bootstrap gate and reentrancy lock.
         fn start(ref self: ContractState) {
-            assert(self.verifiers.read(R0).into() != 0, 'NOT_INITIALIZED');
+            assert(self.initialized(), 'NOT_INITIALIZED');
             assert(!self.locked.read(), 'REENTRANCY');
             self.locked.write(true);
         }

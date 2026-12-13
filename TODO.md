@@ -10,21 +10,39 @@ priorities" are the earlier M31 track, kept as a record. The M31 pool stays depl
 
 ## Current priorities: Blake2s notes (from 2026-12-09)
 
-Phase 1 is done, in [`bench/b2s`](bench/b2s/README.md).
-- The R0 relation runs directly in the `R0Statement` account. Pool V4 and the routing adapter
-  are built.
-- 149 standalone checks and 284 pool tests pass with the B2 relation and pool path.
-- A Math Reviewer found no Critical, High or Medium issues.
-- The proof is at 2¹⁸ and 2.12 GiB on the Outis prover, on a desktop.
+The [Blake2s implementation](bench/b2s/README.md) covers R0 ordinary spends,
+P1 policy settlement and a separate F1 provisional pool. The local suite has
+311 pool tests. [Four F1 proofs](docs/f1-native.md) verified on a desktop.
+Cairo and Lean agreed on 132 shared witnesses. The [payment comparison](docs/reviews/f1-payment-benchmark.md)
+puts F1 and STRK20 in the same desktop proving range.
 
-The plan below removes M31 altogether, so that every feature runs on Blake2s notes, and makes
-Templar post-quantum secure (PQS).
-- Phase A, the specs, comes first for anything that touches the wallet formats or the pool's
-  delivery.
-- B2 (P1), B3 (Sierra 1.10) and C1 (device proving) don't depend on A, because the relation only
-  sees delivery digests. They can start now, in parallel with A.
-- B1 needs A3. Phase D needs A and C, phase E needs B and D, phase F comes after A and D, and
-  phase G is last.
+### Next milestones
+
+1. **Measure in Outis.** Start with the browser worker, then Android. Run
+   the same F1 and STRK20 fixtures with matched settings. Track peak memory,
+   failures and the time spent in each phase of a send. Keep the pinned F1
+   statement while the [path experiment](docs/reviews/f1-path-savings.md)
+   shows no reliable proving gain.
+2. **Extend the Lean checks alongside device work.** Connect actual tree
+   updates and replacement timestamps to modeled snapshots. Check routing
+   and the OS handoff, and independently validate the Sierra translation.
+3. **Check native proof acceptance on Sepolia.** Build against the target
+   OS and deploy a separate test pool with its fixed F1 route. Verify live
+   settlement against the expected public outputs.
+4. **Complete a wallet payment and recovery exercise.** Register Alice, Bob
+   and Carol. Reproduce the [two-deposit example](docs/provisional.md) with
+   a payment to Bob, a partial forward to Carol, one timely flag and one
+   positive review after the cutoff. Bob must be able to withdraw 275 and
+   retain 25. Restore his wallet from seed and chain history and check the
+   restricted balance and spent notes.
+5. **Exercise failures before an external audit.** Cover stale proofs, a
+   reviewer outage, funding bursts across multiple addresses, and incident
+   mode transitions. Calibrate limits and the review window before adoption.
+   The pilot has no production parameters or deployment.
+
+The remaining checklist tracks the wider migration from M31 to Blake2s,
+including post-quantum delivery. The device experiment can run on fixtures
+before SDK integration. Live wallet tests require both.
 
 ### A. Specify (no code)
 
@@ -133,13 +151,18 @@ Templar post-quantum secure (PQS).
   virtual-OS compression count of a policy spend, for B3 or C1.
 - [ ] **B3. Build with Sierra 1.10 and the accepted OS.** Build with Scarb 2.22 or later. Rerun
   the OS runs on the virtual OS that Sepolia's gateway accepts, and again on 0.14.5.
-  **Done when:** every spend shape still fits 2¹⁸ (at most 3,276 Blake2s compressions).
+  Record the largest component and Blake2s count separately for each shape.
+  Compare R0 with its 2¹⁸ baseline. The F1 payment already reaches 2²⁰ with
+  3,155 compressions. The 3,276 compression budget alone cannot bound the
+  full trace or predict memory on a phone.
 
 ### C. Proving on the device
 
 - [ ] **C1. The virtual OS and the Outis prover inside the wallet,** in a browser worker and on
   Android, the way Outis proves STRK20 transactions.
-  **Done when:** `R0Statement`'s peak memory and time are published for a named phone and browser.
+  Publish peak memory and phase timings for R0, F1 and a recorded STRK20
+  payment on a named phone and browser. Keep the device, build and thread
+  settings with each result.
 
 ### D. The wallet
 
@@ -191,10 +214,13 @@ Templar post-quantum secure (PQS).
 - [ ] **E2. Sepolia.** Deploy pool V4, the routing adapter and the R0 and P1 statements, then run
   deposits, spends and withdrawals end to end with real small proofs through the gateway. Each
   on-chain step needs the owner's go-ahead.
+- [ ] **E3. F1 on Sepolia.** Use a fresh single-ERC20 pool, `F1Statement`
+  and the fixed adapter. Run the [payment and recovery exercise](#next-milestones)
+  with test assets and record verified settlement, including a stale proof retry.
 
 ### F. After post-quantum security
 
-- [ ] **F1. Compact private scan.** Faster note discovery that leaks nothing and needs no trusted
+- [ ] **Phase F, item 1. Compact private scan.** Faster note discovery that leaks nothing and needs no trusted
   service, unlike STRK20's discovery service, which receives the user's viewing key.
   - **Built on A1's contacts.** The recipient decapsulates only contact records. It then matches
     each known contact's notes by precomputed tags, with no public-key work per note. So
@@ -222,10 +248,59 @@ Templar post-quantum secure (PQS).
 
 ### Before any real value
 
-- [ ] **Research indefinite exclusion after a merge.** Resume from the
-  [provenance handoff](bench/provenance/README.md). Test what a recipient can infer before
-  and after a flag, and whether a restored wallet can isolate the affected amount without
-  contacting the sender. Compare against a finite review window before changing R0.
+- [x] **Research indefinite exclusion after a merge.** The
+  [privacy study](docs/reviews/indefinite-provenance.md) and
+  [seed replay](bench/provenance/README.md) cover both allocations, a second hop and a
+  seven-day comparison. Exact separation reveals exposure to a named flag. Stable labels
+  and some consolidation rules also link receipts before a flag. Keep R0 unchanged until
+  the required finality and acceptable disclosures are decided.
+- [x] **Compare a year of synthetic wallet activity.** The
+  [wallet replay](docs/reviews/provenance-wallet-year.md) compares entry, hold and
+  transfer during review across five workloads. Count merges separately from sends.
+  These estimates leave actual proof sizing, gas and device costs open.
+- [x] **Stress-test the recommendation.** [The follow-up study](docs/reviews/admission-recommendation.md)
+  varies reserves, new funding, payment sizes and origin overlap. It recommends
+  finality at admission, keeping R0 at two inputs and two outputs for the pilot.
+- [x] **Model configurable review windows.** The [finite review study](docs/reviews/flexible-review-windows.md)
+  tests one clock per deposit, optional early acceptance and final decision batches.
+  Production duration still needs historical decisions and recipient requirements.
+- [x] **Model a dynamic deposit spigot.** Test [rolling admission limits](docs/reviews/deposit-spigot.md)
+  across addresses, enhanced checks on the crossing request and a separate ceiling
+  for unresolved deposits. Actual limits and incident authority remain open.
+- [x] **Build the [gated V4 pilot](docs/deposit-spigot.md) and [Lean model](formal/lean/Templar/Spigot.lean).**
+  Enforce approval and gross limits on direct funding, check a Lean-generated trace in Cairo,
+  and leave existing spend statements unchanged. A reviewer can release admission capacity only.
+- [x] **Implement the [F1 pilot](docs/provisional.md) and [Lean model](formal/lean/Templar/Provisional.lean).**
+  Carry provisional amounts across private payments, enforce final-only exits, limit flags
+  to the original window and check invoice exposure in the wallet reference.
+- [x] **Generate [native F1 proofs](docs/f1-native.md) and compare Cairo with Lean.**
+  Verify four virtual-OS proofs, replay their public outputs and prove that the executable
+  Lean checks refine the provisional value model.
+- [x] **Prove [F1 accounting equivalence](docs/f1-native.md#compiled-accounting-checks).**
+  Extract the status branches, five loops and balance gate from the pinned Sierra class.
+  Prove both directions for projected spends, including repeated origins and mixed evidence.
+- [x] **Verify the [F1 structural reader and public binding](docs/f1-native.md#witness-decoding-and-public-binding).**
+  Recover all 457 private words, verify the 25-word preimage and five-word payload,
+  and connect the public fields to openings in the Lean evaluator.
+- [x] **Verify [F1 notes, decisions and slots](docs/f1-native.md#notes-decisions-and-slots).**
+  Derive the accounting frame from the decoded witness and prove agreement on rejection
+  or public data under the current-root gate and local path binding.
+- [x] **Verify the [F1 opening checks](docs/f1-native.md#opening-checks).** Extract context,
+  withdrawal, dummy, common-owner, common-root, nonzero and nullifier guards. Derive real
+  input membership under a known snapshot and local path binding.
+- [x] **Connect F1 to [modeled pool settlement](docs/f1-native.md#pool-settlement).**
+  Verify selected compiled guards, recorded note prefixes, current decisions, time bounds,
+  nullifier freshness and conditional position replay protection.
+- [x] **Measure provisional payments on desktop.** The [path study](docs/reviews/f1-path-savings.md)
+  and [matched payment comparison](docs/reviews/f1-payment-benchmark.md) cover
+  native proof generation. [Pool execution gas](bench/b2s/README.md#measured-sizes-and-gas)
+  is measured separately.
+- [ ] **Verify F1 storage and routing.** Connect the actual note frontier, replacement map
+  and decision tree writes to the ideal snapshots. Check the pinned adapter and OS handoff
+  against the routed execution premise. Independently check the Sierra translation.
+- [ ] **Evaluate F1 before adoption.** Check live proof routing, wallet recovery
+  from full chain history, stale-proof retries and decision outages. Specify appeal rights,
+  admission capacity for flagged amounts and a tree exhaustion plan.
 - [ ] **Choose the admission rule.** Compare [approval before funding](docs/adr/0031-screening-and-mergeable-notes.md)
   with [a pending deposit and hold](docs/adr/0028-deposit-admission-and-screening.md).
   If new flags must follow private payments, compare [finite and indefinite exclusion

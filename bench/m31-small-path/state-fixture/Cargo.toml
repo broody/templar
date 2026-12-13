@@ -7,6 +7,7 @@ description = "Synthetic one-contract Starknet state for a local virtual-OS run,
 
 # The OS runner's sequencer revision (server/os-runner/Cargo.toml); Cargo.lock is seeded from its lockfile.
 [dependencies]
+cairo-lang-starknet-classes = "=2.19.0-rc.3"
 blockifier_reexecution = { git = "https://github.com/broody/sequencer", rev = "625929ac645c399f2481fb2b65ffdd14702aa525" }
 starknet_api = { git = "https://github.com/broody/sequencer", rev = "625929ac645c399f2481fb2b65ffdd14702aa525" }
 starknet_committer = { git = "https://github.com/broody/sequencer", rev = "625929ac645c399f2481fb2b65ffdd14702aa525" }

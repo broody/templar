@@ -104,10 +104,17 @@ async fn construct(rpc_class: Value) -> Value {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    assert_eq!(args.len(), 4, "state-fixture make SIERRA OUT | check FIXTURE REPORT");
+    assert_eq!(args.len(), 4, "state-fixture make SIERRA OUT | check FIXTURE REPORT | decode SIERRA OUT");
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
     assert!(!Path::new(&args[3]).exists(), "fresh output required");
-    if args[1] == "make" {
+    if args[1] == "decode" {
+        // Read the compressed program used for this class. Never identify instructions
+        // or functions by the (unauthenticated) debug strings.
+        let class: cairo_lang_starknet_classes::contract_class::ContractClass =
+            serde_json::from_slice(&fs::read(&args[2]).unwrap()).unwrap();
+        let program = class.extract_sierra_program(false).unwrap().program;
+        fs::write(&args[3], serde_json::to_vec(&program).unwrap()).unwrap();
+    } else if args[1] == "make" {
         let class: starknet_core::types::contract::SierraClass = serde_json::from_slice(&fs::read(&args[2]).unwrap()).unwrap();
         let rpc_class = serde_json::to_value(class.flatten().unwrap()).unwrap();
         let fixture = runtime.block_on(construct(rpc_class));

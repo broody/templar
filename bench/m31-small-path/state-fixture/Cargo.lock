@@ -5522,6 +5522,7 @@ name = "templar-state-fixture"
 version = "0.1.0"
 dependencies = [
  "blockifier_reexecution",
+ "cairo-lang-starknet-classes",
  "serde_json",
  "starknet-core",
  "starknet-rust-core",

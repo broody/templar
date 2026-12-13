@@ -1,7 +1,8 @@
 # Can Templar merge notes and still exclude a deposit later?
 
-Continue with the [indefinite revocation research handoff](../../bench/provenance/README.md)
-for the next experiment on recipient privacy and recovery.
+The [privacy study](indefinite-provenance.md) tests recovery after a late flag.
+The [year-long replay](provenance-wallet-year.md) compares 400 synthetic wallet
+years. [Reproduce the experiments](../../bench/provenance/README.md).
 
 Research, 2026-12-13. This explores alternatives to [admission only](../adr/0031-screening-and-mergeable-notes.md).
 It changes no pool rules. The [executable model](../../bench/provenance/model.py) tests integer accounting.

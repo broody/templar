@@ -2,6 +2,7 @@
 pub mod blake;
 pub mod spend;
 pub mod policy;
+pub mod provisional;
 pub mod policy_hash;
 
 /// Standalone executable entry point returning `[chain, pool, binding]` for one spend.
@@ -14,5 +15,11 @@ fn main(chain: felt252, data: Span<felt252>) -> Array<felt252> {
 #[executable]
 fn policy_main(chain: felt252, data: Span<felt252>) -> Array<felt252> {
     let [c, p, b] = policy::spend(chain, data);
+    array![c, p, b]
+}
+
+#[executable]
+fn provisional_main(chain: felt252, data: Span<felt252>) -> Array<felt252> {
+    let [c, p, b] = provisional::spend(chain, data);
     array![c, p, b]
 }

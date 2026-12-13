@@ -6,32 +6,64 @@ description: What Templar has demonstrated, measured resources, and the remainin
 
 # Implementation status
 
-<div className="guide-eyebrow">V4 update / 12 December 2026</div>
+<div className="guide-eyebrow">V4 update / 13 December 2026</div>
 
-Templar is moving to Blake2s notes, which the device [proves](/architecture/proving) entirely by itself. The R0 spend and pool V4 are built for them, tested and reviewed, but not deployed. The rest of this page records the M31 design, deployed on Sepolia. There, each spend is a compact client proof that a wrapping server turns into a Starknet large proof. That route runs end to end locally with real proofs for ordinary spends, hidden-asset transfers of ERC20, ERC721 and ERC1155 notes, open notes and policy notes. On Sepolia it reaches the gateway, which did not accept large-proof transactions when it was tested.
+Pool V4 is a local prototype. It implements ordinary payments (R0), policy
+settlement (P1), registration, contact records and two [deposit review pilots](/architecture/privacy#deposit-review).
+The F1 pilot allows provisional payments with limited retroactive exclusion.
+V4 has no production wallet, live deployment or external audit. Use test assets only.
 
-Everything here is an unaudited, experimental construction with synthetic tokens. Key derivation, address and backup formats, viewing exports and delivery representations require independent review before production formats are frozen. The primary packages and a production wallet are not yet integrated.
+## Payment proofs
 
-## Blake2s notes (R0 and pool V4)
+We compared a recorded STRK20 payment from Outis with a synthetic F1 payment
+on the same Intel Core i9-10980XE using Outis `outis-v0.3.1`, Linux and 16 CPU
+threads. Each result is the median of three fresh processes on 13 December 2026.
 
-The wallet runs the R0 spend directly in a Cairo statement account, `R0Statement`, and proves it on Starknet's small proof path. Pool V4 also implements P1 policy settlement, registration and contact records. It credits deposits immediately. Screening and fair-value limits on DeFi returns remain proposals. Code and evidence are in `bench/b2s/`. The measurements below predate those P1 and delivery changes.
+| Measurement | STRK20 | F1 |
+| --- | ---: | ---: |
+| Default x86-64 proving time | 10.52 s | 10.37 s |
+| CPU-optimized proving time | 6.18 s | 5.73 s |
+| CPU-optimized peak process memory | 2.30 GiB | 2.27 GiB |
+| Largest Cairo base column | 2²⁰ rows | 2²⁰ rows |
+| Padded base trace cells | 135.2 million | 89.5 million |
 
-| Measured (9 December 2026) | Result |
-| --- | --- |
-| Virtual OS, all ten test spends | Largest component 2¹⁸; 2,676–2,678 Blake2s compressions; 78.9M trace cells; exact message |
-| Outis prover (`outis-v0.3.1`), desktop | 2.12 GiB and 5.2 s at 18 threads; 2.08 GiB and 6.7 s at 8 |
-| `R0Statement` class | 4,692 CASM felts |
-| Pool V4 class | 36,865 of the 81,920-felt limit |
-| Pool V4 gas, warm pool | Deposit 3.77M, transfer 3.07M, withdrawal 4.30M, open-note invoke 8.84M L2 gas |
+The timer covers proof generation from an existing virtual OS execution.
+Verification, preparation, network reads and submission are separate. All 12
+proofs verified and reproduced the corresponding reference bytes. The runs
+used one input per protocol. See `bench/b2s/results/f1-payment-comparison.json`
+for the raw data. The next measurements target the Outis browser worker
+and Android.
 
-**Tests:**
-- R0 and P1 pass 149 standalone checks against the Python reference.
-- Pool V4 passes 284 tests. The merge test combines two deposits into one spendable note and withdraws it using the real R0 relation and injected proof facts. The wallet reference passes 53 checks including single-output value disclosure.
-- Deliberate breaks: 15 changes to the pool's own binding and checks were each caught by the tests.
+The earlier R0 benchmark on 9 December used a different workload.
+Its largest component was 2¹⁸ rows across ten shapes. The transfer took
+5.2 s and 2.10 GiB on 18 threads. These desktop results cannot establish
+phone memory use or wallet send latency.
 
-**Review.** An independent math review covered the Blake2s constructions against RFC 7693, the relation against R0 V6, the binding, the statement account and the pool's side. It found no critical, high or medium issue, and its low findings are fixed.
+## What the V4 checks cover
 
-**Outstanding work** includes the V4 client SDK, target device runs, a Sierra 1.10 build, the next OS version and V4 deployment.
+- **Cairo.** The Pool V4 suite passed 311 tests. In the local frontier
+  configuration, an ordinary transfer used 3.68M and the F1 payment used
+  6.02M L2 execution gas. The fixtures use different pool histories.
+  These measurements exclude network fees, data availability and native
+  proof verification.
+- **Proofs.** Four synthetic F1 spends produced verified native proofs.
+  Foundry replayed the public outputs using simulated proof facts. Live
+  routing through Starknet remains untested.
+- **Lean.** Cairo and Lean agreed on 132 witnesses, including 79 rejections.
+  The formal results cover selected compiled statement checks and modeled
+  settlement. They rely on the translation, local hash binding, authenticated
+  snapshots and the routing assumptions. Concrete storage updates and the
+  OS handoff remain open.
+- **Wallet.** The reference tests cover encrypted delivery and recipient
+  policy. The next integration exercise includes a split payment, a flag,
+  a partial withdrawal and recovery from chain history on a fresh device.
+
+## Earlier M31 deployments
+
+The remaining sections record the M31 route. A wrapping server converted
+a compact client proof into a Starknet large proof. Local tests reached
+settlement. The Sepolia gateway refused large proofs when tested. Those
+results describe the previous deployment.
 
 ## Ordinary spends (R0)
 
@@ -197,7 +229,7 @@ Missing payloads produce incomplete results rather than complete zero balances. 
 
 ## Current configuration boundary
 
-Each relation has its own adapter, pinned to the large-proof format, the virtual OS program, its statement account and class, and its account tag. No pool fee is charged.
+In the earlier M31 deployments, each relation has its own adapter, pinned to the large-proof format, the virtual OS program, its statement account and class, and its account tag. No pool fee is charged.
 
 | | Pool V2 (R0 V4) | Pool V3 (R0 V5, Sepolia since 26 September; the SDK's active pool) |
 | --- | --- | --- |

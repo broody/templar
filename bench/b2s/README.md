@@ -1,10 +1,26 @@
-# Templar R0 Spend and Pool V4 over Blake2s Notes
+# Templar Pool V4 and Blake2s statements
 
-This directory holds Templar's phase-1 Blake2s implementation of the R0 spend relation, the R0 statement account, the Python reference and standalone checks, and Pool V4 with its routing adapter and tests.
+This directory holds the Cairo implementations of ordinary spends (R0), policy
+settlement (P1) and provisional payments (F1), their statement accounts, Pool V4,
+the routing adapter and local checks. See [desktop proving results](#proving)
+and [execution gas](#measured-sizes-and-gas) for the measured costs.
+
+For the optional single-asset admission gate, see the [spigot specification and Lean checks](../../docs/deposit-spigot.md).
+The ordinary and admission-only initializers issue ordinary notes. A third initializer
+selects the [F1 pilot](../../docs/provisional.md) with its own spend relation, statement,
+decision tree and wallet reference. Each pool selects its mode once.
+The [F1 native run](../../docs/f1-native.md) includes four saved proofs, a
+comparison with the executable Lean model and conditional equivalence proofs
+for the [compiled accounting loops](../../docs/f1-native.md#compiled-accounting-checks),
+[witness reader and public serializers](../../docs/f1-native.md#witness-decoding-and-public-binding),
+[note validity, decision authentication and slot construction](../../docs/f1-native.md#notes-decisions-and-slots)
+and [opening checks](../../docs/f1-native.md#opening-checks).
+The [settlement check](../../docs/f1-native.md#pool-settlement) uses a separate
+PoolV4 class pin for the root, clock, public binding and nullifier checks.
 
 The R0 and P1 spends run directly inside Cairo using Starknet's native Blake2s opcode instead of a stacked Poseidon2-M31 circuit. Pool V4 settles P1 spends through a separate verifier route.
 
-A proposed P1 port is documented in [the Blake2s policy draft](../../docs/policy-note-b2s-spec.md).
+The P1 rules are documented in [the Blake2s policy draft](../../docs/policy-note-b2s-spec.md).
 `reference.py` implements the P1 reference and `check.py` compares it with the Cairo executable.
 The P1 relation, statement account and pool settlement have an independent math review. The
 wallet-format reference implements policy backups, refunds and outcome recovery.
@@ -13,11 +29,15 @@ wallet-format reference implements policy backups, refunds and outcome recovery.
 
 | Path | Contents |
 |---|---|
-| `cairo/relation` | The Blake2s suite, R0 and P1 relations, and their `r0` and `p1` executables. |
-| `cairo/statement` | The `R0Statement` and `P1Statement` virtual-execution accounts. |
-| `pool` | Package `templar_b2s_pool` with `PoolV4`, `TreeV4`, `open_note`, `assets`, `spend`, `digest`, `zeros`, `RoutingAdapter`, test contracts, ten snforge test modules, and the generated B1 vectors (`src/tests/delivery_vectors.cairo`). |
+| `cairo/relation` | The Blake2s suite, R0, P1 and F1 relations and their executables. |
+| `cairo/statement` | The `R0Statement`, `P1Statement` and `F1Statement` virtual-execution accounts. |
+| `pool` | Package `templar_b2s_pool` with `PoolV4`, `TreeV4`, `open_note`, `assets`, `spend`, `digest`, `zeros`, `RoutingAdapter`, the deposit spigot, provisional settlement, test contracts and the generated B1 vectors (`src/tests/delivery_vectors.cairo`). |
 | `reference.py` | Independent Python reference built on `hashlib.blake2s` (RFC 7693) and `bench/adr8/ref_poseidon.py`. |
 | `check.py` | Standalone runner for the R0 and P1 executables and their generated vectors. |
+| `check_f1.py`, `f1_vectors.py` | Common F1 witnesses for Cairo and the executable Lean model. |
+| `verify_f1_sierra.py`, `verify_f1_pool.py` | Extract selected equations from the pinned Sierra classes and compare them with the [Lean sources](../../formal/lean/README.md). |
+| `prove_f1.py`, `results/f1-native/` | Four verified native proofs, public outputs and checks against the existing replay. |
+| `path_study.py`, `results/f1-paths.json` | [Isolated path experiments](../../docs/reviews/f1-path-savings.md) with the original baseline retained. |
 
 ## Formats and hashing
 
@@ -80,7 +100,10 @@ Public hashes stay felt252 Poseidon, matching Pool V3.
 
 ## Pool V4 and the routing adapter
 
-`PoolV4` carries Pool V3's behaviour onto Blake2s notes for R0 spends.
+The following describes the standard `initialize` deployment. The alternatives
+`initialize_gated` and `initialize_provisional` select single-ERC20 pools without
+NFT or external execution support. The provisional mode uses only F1 settlement
+with one fixed adapter route.
 
 - **Tree (`tree.cairo`).** Depth-32 append-only Merkle tree over `u256` digests with `insert_leaf` and `insert_two`. Roots remain valid while current or within `W` blocks of replacement (`superseded_at` stores replacing block plus one). Frontier mode writes a frontier slot only when a left subtree is complete (`complete`), cutting storage writes without changing any root.
 - **Deposits and payouts.** Supports ERC20 pull deposits (`deposit`) and ERC721/ERC1155 push deposits (`on_erc721_received`, `on_erc1155_received`, rejecting batch deposits). Every ERC20 pull and payout checks exact balance deltas (F17).
@@ -101,7 +124,7 @@ Run the following commands from the repository root.
 
 ### Standalone relation and statement
 
-Build the relation executable and `R0Statement`:
+Build all three relation executables and statement accounts.
 
 ```sh
 (cd bench/b2s/cairo && scarb build -p templar_b2s_relation && scarb --profile contract build -p templar_b2s_statement)
@@ -112,6 +135,15 @@ outcome shapes, binding changes and invalid P1 witnesses:
 
 ```sh
 python3 -I bench/b2s/check.py
+```
+
+Compare the F1 executable with Lean. See [the native run](../../docs/f1-native.md#reproduce)
+for the pinned class checks and offline proof verification.
+
+```sh
+(cd formal/lean && lake build && lake test)
+python3 -I -B bench/b2s/check_f1.py
+python3 -I -B bench/wallet-formats/check_provisional.py
 ```
 
 Regenerate or inspect the Blake2s initial states, 33 empty-subtree digests, and statement test vectors with `reference.py`:
@@ -152,38 +184,79 @@ python3 -I bench/wallet-formats/check.py pool_vectors
 
 ## Measured sizes and gas
 
-The P1 statement compiles to 6,267 CASM felts with Scarb 2.18, down from 8,330. A static count of the relation's
-Blake2s calls is 54 to 62 compressions across the tested shapes. This excludes the virtual OS,
-bootloader and account bytecode hashing. It cannot establish whether a complete run meets the
-3,276-compression cap. The worktree does not contain the executables needed for that measurement.
+Measured locally on 13 December 2026 with Scarb 2.18.0 and Starknet Foundry
+0.63.0. Sizes count CASM bytecode felts. The original statement target was
+6,500 felts. F1 exceeds it by 535 felts. Actual proof dimensions and memory
+are measured separately.
 
-Measured with Scarb 2.18 and Starknet Foundry 0.63.0 on a warm pool (mock verifier, four ERC20 deposits, one NFT deposit, and one transfer beforehand).
+| Contract | Compiled size (felts) |
+|---|---:|
+| `R0Statement` | 4,692 |
+| `P1Statement` | 6,267 |
+| `F1Statement` | 7,035 |
+| `PoolV4` | 65,963 |
+| `RoutingAdapter` | 12,548 |
+| `PolicyEscrow` | 2,804 |
 
-| Contract | Compiled size (felts) | Limit / budget |
+These [raw gas readings](results/pool-v4-gas.txt) are differences in
+`get_available_gas` around individual calls. They exclude native proof
+verification, transaction overhead, calldata, event data and data availability.
+They measure Cairo execution work. They cannot predict a total network fee.
+
+### Standard pool
+
+The warm R0 fixture uses a mock verifier after four ERC20 deposits, one NFT
+deposit and one transfer. The policy refund uses its own warm fixture. Frontier
+mode maintains the append frontier. Nodes mode also stores internal tree nodes.
+
+| Operation | Frontier L2 gas | Nodes L2 gas |
 |---|---:|---:|
-| `R0Statement` | 4,692 | 6,500 budget (4,697 prototype) |
-| `P1Statement` | 6,267 | 6,500 budget |
-| `PoolV4` | 47,347 (41,800 after B1) | 81,920 limit (80,052 M31 Pool V3) |
-| `RoutingAdapter` | 12,367 | 81,920 limit |
-| `PolicyEscrow` | 2,804 | 81,920 limit |
+| ERC20 deposit | 3,890,837 | 7,987,997 |
+| ERC721 deposit (new token id) | 4,061,194 | 8,153,874 |
+| Transfer (2 in, 2 out) | 3,676,491 | 7,902,201 |
+| ERC20 withdrawal | 4,905,098 | 9,261,818 |
+| Open-note invoke (one funded note) | 9,713,812 | 18,041,162 |
+| Policy refund (one output) | 3,038,597 | 7,135,757 |
+| Registration (114 felts) | 1,588,809 | 1,588,809 |
+| Contact record (184 felts) | 2,173,237 | 2,173,237 |
+| One 32-level path (hashing only) | 430,524 | 430,524 |
 
-| Operation (warm pool, mock verifier) | Pool V4 frontier L2 gas | Pool V4 nodes L2 gas | Frontier before B1 |
-|---|---:|---:|---:|
-| ERC20 deposit | 3,859,547 | 7,956,707 | 3,770,473 |
-| ERC721 NFT deposit (new token id) | 4,004,594 | 8,097,274 | 3,722,986 |
-| Transfer (2 in, 2 out) | 3,638,521 | 7,864,231 | 3,073,067 |
-| ERC20 withdrawal | 4,866,728 | 9,223,448 | 4,301,174 |
-| Open-note invoke (1 funded open note) | 9,682,722 | 18,010,072 | 8,840,050 |
-| Policy refund (one output) | 3,001,327 | 7,098,487 | — |
-| Registration (114-felt entry) | 1,585,929 | 1,585,929 | — |
-| Contact record (184 felts) | 2,170,357 | 2,170,357 | — |
-| One 32-level path (hashing only) | 430,524 | 430,524 | 430,524 |
+### F1 pilot
 
-B1's accumulators, counts and checkpoints add about 89,000 L2 gas to a deposit and 565,000 to a transfer. Each note's `delivery_digests` write costs about 66,700 L2 gas, 133,000 for a two-output spend (pool V4 spec §13, question 1). These figures are Cairo execution gas from `get_available_gas`, as before B1. They leave out calldata, event data and data availability.
+A temporarily instrumented copy of the [public replay](pool/src/tests/test_pool_v4/f1_native.cairo)
+ran on a fresh pool with simulated proof facts and the fixed routing adapter.
+Its history and output count differ from the ordinary transfer above. The
+standard `gas_b2s` command covers the standard pool only. The F1 rows below
+are the recorded snapshot from that separate run.
 
-Deposits and withdrawals cost more than in the measurement pool of `bench/direct-statement`. That pool had no exact-balance checks, no `held` bookkeeping and no asset registry.
+| Operation in replay order | Frontier L2 gas | Nodes L2 gas |
+|---|---:|---:|
+| Authorize each deposit | 976,860 | 976,860 |
+| Deposit 350 | 8,211,761 | 12,302,201 |
+| Deposit 250 | 8,218,041 | 12,310,721 |
+| Payment to Bob | 6,022,165 | 14,209,115 |
+| Forward to Carol | 6,251,972 | 14,574,842 |
+| Flag second deposit | 9,035,750 | 9,035,750 |
+| Seal first deposit | 9,263,930 | 9,263,930 |
+| Partial withdrawal | 7,230,705 | 15,419,895 |
+| Retain without decision evidence | 6,271,499 | 14,725,379 |
+
+A separate strict-mode frontier run used 707,560 gas to switch modes and
+987,060 for each endorsement. Both are separate calls. The deposit rows
+exclude authorization and endorsement.
 
 ## Proving
+
+### F1 payment
+
+The [matched desktop comparison](../../docs/reviews/f1-payment-benchmark.md)
+used the same CPU, prover, thread count and timer for a synthetic F1 payment
+and a recorded STRK20 payment. Median proof times were 5.73 s and 6.18 s
+respectively on the CPU-optimized build. See the [12 runs](results/f1-payment-comparison.json)
+and [four F1 operations](../../docs/f1-native.md). A separate [path study](../../docs/reviews/f1-path-savings.md)
+found no consistent gain from skipping unused Merkle paths.
+
+### R0 baseline
 
 `R0Statement` was run through the virtual OS for all ten valid vectors, then proved on the Outis prover. Every run emitted exactly the expected message. All numbers are in `results/summary.json`.
 
@@ -194,7 +267,7 @@ Deposits and withdrawals cost more than in the measurement pool of `bench/direct
 | Base trace cells | 78.9M |
 | Standalone relation steps | 19,583 to 19,729 |
 
-The phone-sized limit is 3,276 Blake compressions, so there are about 600 to spare. Most of the Blake work is the bootloader and the OS hashing the statement's bytecode, not the relation's own hashing.
+The R0 engineering budget is 3,276 Blake compressions, with about 600 to spare. Other trace components can be larger. Most of the Blake work is the bootloader and the OS hashing the statement's bytecode, not the relation's own hashing.
 
 | Outis proof (`outis-v0.3.1`) | Peak memory | Prove time |
 |---|---|---|
@@ -202,7 +275,7 @@ The phone-sized limit is 3,276 Blake compressions, so there are about 600 to spa
 | `transfer`, 18 threads | 2.10 GiB | 5.2 s |
 | `shadow`, 8 threads | 2.08 GiB | 6.7 s |
 
-Each proof verified. A flipped byte, a truncated proof and a changed output were each rejected. These figures match a STRK20 transaction on the same prover (2.11 GiB).
+Each proof verified. A flipped byte, a truncated proof and a changed output were each rejected. The earlier [StarkWare sample](../direct-statement/README.md) took 2.11 GiB. It differs from the recorded Outis payment above.
 
 ### Method
 
@@ -233,6 +306,6 @@ Each proof verified. A flipped byte, a truncated proof and a changed output were
 - **Mock verifiers in the pool tests.** The pool tests set proof facts with snforge cheats. No spend has landed on a network.
 - **September's OS.** The runs used the virtual OS at `625929ac`. Starknet 0.14.5 will change the OS again.
 - **One desktop, natively.** No phone or browser has run these proofs.
-- **Not yet built.** A production wallet, SDK integration and the prover server are later phases.
+- **Integration.** The V4 wallet SDK, browser worker and Android proving path are pending. V4 requires no wrapping server.
 - **snforge's limits.** A test is one transaction, so it can emit at most 1,000 events. The checkpoint tests preset counts and accumulators with `store` to reach the boundaries.
 

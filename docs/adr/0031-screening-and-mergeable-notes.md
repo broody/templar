@@ -1,6 +1,6 @@
 # ADR-0031: Screen public deposits and keep private notes mergeable
 
-- Status: Proposed for discussion. Pool V4 has no admission gate.
+- Status: Proposed for discussion. The [local spigot pilot](../deposit-spigot.md) tests a subset of this proposal. Standard V4 initialization remains ungated.
 - Date: 2026-12-12
 - Deciders: Pending
 - Keeps [ADR-0002](0002-remove-mandatory-auditor.md). If accepted, would supersede

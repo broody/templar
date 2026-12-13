@@ -3175,11 +3175,15 @@ dependencies = [
 name = "prove-outis"
 version = "0.1.0"
 dependencies = [
+ "cairo-program-runner-lib",
  "cairo-vm",
  "privacy-circuit-verify",
  "privacy-prove",
  "privacy_common",
  "serde_json",
+ "stwo-cairo-adapter",
+ "stwo-cairo-prover",
+ "tempfile",
 ]
 
 [[package]]

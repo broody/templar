@@ -16,8 +16,12 @@ packages under `packages/` have not yet adopted these formats.
 | --- | --- | --- |
 | `bench/b2s/cairo/relation/src/blake.cairo` | The Blake2s note suite: domains, keyed modes, encodings, the tree node | [Notes & ownership](/architecture/notes) |
 | `bench/b2s/cairo/relation/src/spend.cairo` | The R0 relation run directly in Cairo: every R0 V6 rule, returning `[chain, pool, binding]` | [Proofs & verification](/architecture/proofs) |
-| `bench/b2s/cairo/statement/` | `R0Statement`, the statement account the device proves: prove-only validation, the caller check, one message | [Proving](/architecture/proving) |
+| `bench/b2s/cairo/statement/` | Cairo statement accounts for R0, P1 and F1 | [Proving](/architecture/proving) |
 | `bench/b2s/pool/src/pool_v4.cairo`, `tree.cairo`, `routing_adapter.cairo` | Pool V4: pool V3's rules over 256-bit digests, the tree with complete-node frontier slots, the routing adapter | [Pool state](/architecture/state) |
+| `bench/b2s/pool/src/spigot.cairo`, `provisional.cairo` | Shared funding limits and the provisional pool interface | [Deposit review](/architecture/privacy#deposit-review) |
+| `bench/b2s/cairo/relation/src/provisional.cairo` | F1 openings, authenticated decisions and conservation by origin | [Proving](/architecture/proving) |
+| `formal/lean/`, `bench/b2s/verify_f1_sierra.py`, `verify_f1_pool.py` | Models, proofs and extraction of selected compiled checks | [Status](/status) |
+| `bench/b2s/prove_f1.py`, `bench/b2s/results/` | Native proof generation and verification, saved outputs and measurements | [Payment proofs](/status#payment-proofs) |
 | `bench/b2s/reference.py`, `check.py` | The independent `hashlib` reference, and the standalone checks of the relation against it | |
 | `bench/b2s/pool/src/tests/` | Pool V4 tests: every spend shape from deposit to spend, the real statement against the adapter, open notes, NFTs | |
 

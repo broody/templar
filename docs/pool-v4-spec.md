@@ -16,7 +16,10 @@ Status: **draft, revision 3.** This is TODO A3, under
   spec's names, field orders and formulas with no deviation. Where a §12 test had to adapt to
   snforge or Starknet limits, §12 says how.
 - **B2 is experimental.** Section 5.4 describes the P1 settlement path. Section 11.1 lists its
-  changes. This status does not claim that B2 has completed testing or review.
+  changes. The [implementation notes](../bench/b2s/README.md) cover the local checks and review.
+- **Optional single-token pilots.** The [deposit spigot](deposit-spigot.md) and
+  [provisional payments](provisional.md) supplements describe the alternative initializers.
+  Deployment and live proof routing remain pending.
 
 This spec has two layers:
 - **As built.** Pool V4 and its routing adapter as they stand in [`bench/b2s/pool`](../bench/b2s/pool),
@@ -33,8 +36,10 @@ Out of scope:
 - **The P1 relation and wallet.** The policy relation and wallet formats are specified in
   [policy-note-b2s-spec.md](policy-note-b2s-spec.md). Section 5.4 covers their pool interface.
 - **Deposit admission and screening** ([ADR-0028](adr/0028-deposit-admission-and-screening.md)).
-  This spec covers deposits as built in `bench/b2s`. Section 13 notes what admission changes for
-  the accumulators.
+  This document describes the default `initialize` path. The [spigot supplement](deposit-spigot.md)
+  specifies the experimental `initialize_gated` path. It leaves all five wallet streams unchanged.
+- **Provisional funds.** The [F1 supplement](provisional.md) covers `initialize_provisional`,
+  its separate note format, decision history and exclusive spend route.
 - **The M31 pool V3.** It stays deployed on Sepolia, and [pool-v3-spec.md](pool-v3-spec.md)
   remains its record.
 

@@ -15,10 +15,40 @@ Templar is based on [StarkWare's starknet-privacy](https://github.com/starkware-
 | Role | Templar's architecture |
 | --- | --- |
 | Mandatory auditor | No global auditor key or mandatory viewing-key disclosure. Incoming and full viewing capabilities are shared only by the user. |
-| Deposit screening | Pool V4 immediately publishes ERC20 and NFT deposits. It has no admission provider or pending deposits. Open-note funding checks the proceeds received and the user's minimum. It imposes no fair-value ceiling. |
+| Deposit screening | Standard V4 credits ERC20 and NFT deposits immediately without screening. Two single-ERC20 pilots require an expiring grant and share funding limits across depositors. |
 | Proving | The V4 design keeps spend witnesses on the holder's device. The earlier M31 wrapping server receives a client proof and public data. A server may also see network metadata. |
 
-The proposed admission designs would check new public funding and give the provider no authority over ordinary transfers or withdrawals. That would give the provider a veto on entry. It would also leave the pool unable to revoke individual origins after a merge. See the [upstream comparison](/comparison) for the distinction between screening a deposit and holding a copy of a viewing key.
+## Deposit review
+
+Each pool selects its mode once. In both pilots the deposit spigot counts gross
+amounts across **all** funders. Crossing an ordinary volume threshold requires
+a second endorsement on that request. Hard limits and a separate limit on
+unresolved deposits still apply. The guardian can pause funding while private
+settlement and review continue. Both pilots disable NFTs and external calls.
+
+- **Admission only.** An accepted deposit creates an ordinary note immediately.
+  Later review releases capacity without changing who can spend the note.
+- **Provisional payments (F1).** Each pending portion carries the deposit's
+  original deadline and origin through transfers. The reviewer can flag it
+  through the cutoff. A flag permanently restricts that portion to its current
+  holder in this pilot. Other value in the same note can still move.
+  An unflagged deposit becomes final only after a positive review strictly
+  after the deadline. Only final funds can be withdrawn.
+
+For example, Bob receives 350 from deposit A and 50 from B, then forwards
+75 from A and 25 from B to Carol. If the reviewer flags B and approves A,
+Bob can withdraw 275 and Carol can spend 75. Each still holds 25 from B
+that cannot be transferred or withdrawn.
+
+**Recipient choice.** The reference wallet counts final value by default.
+A recipient may also accept a bounded pending amount with a bounded time
+to cutoff. This controls credit for an invoice. It cannot prevent unsolicited
+receipts. An unavailable reviewer can leave funds restricted indefinitely.
+
+**Disclosure.** The recipient can link a pending portion to a public deposit.
+A remote decision-path query can reveal which origin interests the wallet.
+The reviewer gets no viewing key. See the [comparison](/comparison) for the
+distinction between deposit review and account-wide disclosure.
 
 ## Receiving addresses and public registration
 
@@ -79,7 +109,7 @@ A root obtained from an untrusted source does not establish its own canonical st
 
 ## Configuration authority
 
-The pool owner can change the verifiers and the allowlist of shadow-account anonymizers. A verifier that accepts false claims could compromise the pool, so local proving alone does not make a deployment immutable or fully trustless. In pool V3 every such change is announced and waits at least a week on mainnet before it can apply ([governance](/architecture/governance)).
+Standard Pool V4 lets the owner change verifiers and the allowlist of shadow-account anonymizers. The F1 pilot fixes its verifier and adapter route at initialization. Its users still need to authenticate the deployment and reviewer roles. A verifier that accepts false claims could compromise the pool, so local proving alone does not make a deployment immutable or fully trustless. In pool V3 every such change is announced and waits at least a week on mainnet before it can apply ([governance](/architecture/governance)).
 
 Correct statement and relation code, the proving pipelines, Starknet consensus and native verification, compatible tokens, secure keys, and available encrypted history remain necessary. The native verifier cannot repair a missing application invariant. The [status page](/status) records the remaining qualification work.
 

@@ -1,6 +1,6 @@
 # ADR-0028: Deposit admission, sanctions screening and gated value entry
 
-- Status: Proposed. Neither pool V3 nor V4 implements admission. Would supersede
+- Status: Proposed. The [V4 spigot pilot](../deposit-spigot.md) checks capacity before custody. It does not implement the pending deposit path below. Would supersede
   [ADR-0003](0003-remove-onchain-screening.md) and amend
   [ADR-0023](0023-return-notes-and-adapter-compatibility.md) (adapters).
 - Date: 2026-09-27

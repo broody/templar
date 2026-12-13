@@ -14,21 +14,22 @@ to meet both requirements, one for each note format.
 
 | | Blake2s notes | M31 notes |
 | --- | --- | --- |
-| Status | The direction since December 2026; R0 and pool V4 built and reviewed, not deployed | Deployed on Sepolia |
+| Status | Local V4 with R0, P1 and the F1 pilot | Deployed on Sepolia |
 | Who proves | The device proves the whole spend | The device proves the payment rules; a server wraps that proof |
 | Proof | A native Starknet small proof | A native Starknet large proof |
-| Device cost | About 2.1 GiB and 5 s on a desktop (Outis prover) | About 0.3 GiB and 2–5 s, plus about 28 GiB and 2 minutes on the server |
+| Device cost | About 2.1–2.3 GiB and 5–6 s on the CPU-optimized desktop build | About 0.3 GiB and 2–5 s, plus about 28 GiB and 2 minutes on the server |
 | Server | None | A wrapping server that sees only the client proof and public data |
 
 ## Blake2s notes: the device proves everything
 
 <Flow steps={[
-  { title: 'Device', detail: 'Witness → R0Statement account runs the spend rules → virtual OS → small proof.' },
+  { title: 'Device', detail: 'Witness → Cairo statement account runs the spend rules → virtual OS → small proof.' },
   { title: 'Starknet', detail: 'Native verification → routing adapter checks the account message → pool V4 rebuilds the binding and applies the spend.' },
 ]} caption="No server takes part. The proof that leaves the device is a native Starknet proof." />
 
 Notes are hashed with BLAKE2s-256, which Cairo runs natively. So the wallet can run the spend
-rules directly in a Cairo **statement account**, `R0Statement`, with no separate circuit to verify.
+rules directly in a Cairo **statement account**. Ordinary spends use `R0Statement`,
+policy settlement uses `P1Statement` and the provisional pool uses `F1Statement`.
 The wallet runs that account in the virtual OS and proves the execution itself, on Starknet's
 small proof path. STRK20 wallets prove their transactions the same way.
 
@@ -38,25 +39,26 @@ binding]`. On chain, the routing adapter checks that the proof facts carry exact
 from the pinned statement account and class. The pool recomputes the binding from the
 transaction's own data.
 
-**Cost.** The proof's cost is set mostly by fixed work: the bootloader, and the OS hashing the
-statement's bytecode. The spend's own hashing is about 90 Blake2s compressions.
+**Cost.** Proving includes bootloader execution, precomputations and a recursive
+proof. An F1 payment has fewer Cairo steps than the recorded STRK20 payment,
+but both use the same recursive circuit. The [payment measurements](/status#payment-proofs)
+separate this work from preparing and submitting a send.
 
-| Measure | Result |
-| --- | --- |
-| Largest trace component | 2¹⁸ rows, for every spend shape |
-| Blake2s compressions in the proven run | 2,676 to 2,678; 3,276 would double the Blake part of the trace |
-| Outis prover, 18 threads | 2.12 GiB, 5.2 s |
-| Outis prover, 8 threads | 2.08 GiB, 6.7 s |
-| A STRK20 transaction on the same prover | 2.11 GiB |
-
-These are desktop measurements. No phone or browser has run the proof yet.
+**Provisional spending.** F1 proves membership of up to two notes and authenticates
+the decisions used to move their labeled amounts. Every spend publishes two
+nullifiers and three output commitments. If a proof relies on a decision root,
+the pool checks that it is still current. An intervening decision can require
+a fresh proof. A holder can instead keep all labeled value under the same
+spending key and use only final funds without supplying decision evidence.
+See [deposit review](/architecture/privacy#deposit-review).
 
 **Privacy.** The witness sits in the Cairo trace that the device proves. Its privacy in the proof
 that leaves the device rests on StarkWare's recursion blinding, as it does for a STRK20
 transaction proved locally.
 
-**Built so far.** R0 runs over Blake2s notes, and pool V4 accepts its spends. Policy-note
-settlement (P1) still exists only for M31 notes. Code and measurements are in `bench/b2s/`.
+**Evidence.** The local tests and proof outputs live in `bench/b2s/`. The
+[status page](/status) distinguishes verified proofs, modeled settlement
+and live network acceptance.
 
 ## M31 notes: compact client proof, server wrapping
 

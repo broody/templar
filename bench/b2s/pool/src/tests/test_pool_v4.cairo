@@ -1418,3 +1418,8 @@ fn spend_encoding_guards() {
         .span();
     assert_eq!(reason(e.safe.apply_spend(sp, no)), 'COMMITMENT_LENGTH');
 }
+
+mod spigot;
+mod spigot_vectors;
+mod provisional;
+mod f1_native;

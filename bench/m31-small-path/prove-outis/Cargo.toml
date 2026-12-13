@@ -18,5 +18,12 @@ privacy-circuit-verify = { path = "../../../target/proving-outis/crates/privacy_
 cairo-vm = { version = "3.2.0", features = ["extensive_hints", "mod_builtin"], default-features = false }
 serde_json = "1"
 
+[dev-dependencies]
+# Inspection only. The standalone prover and verifier do not depend on this example.
+cairo-program-runner-lib = { path = "../../../target/proving-outis/crates/cairo-program-runner-lib" }
+stwo-cairo-adapter = { path = "../../../target/proving-outis/crates/adapter" }
+stwo-cairo-prover = { path = "../../../target/proving-outis/crates/prover" }
+tempfile = "3"
+
 [profile.release]
 debug = false

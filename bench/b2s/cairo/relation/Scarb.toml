@@ -14,6 +14,10 @@ function = "templar_b2s_relation::main"
 name = "p1"
 function = "templar_b2s_relation::policy_main"
 
+[[target.executable]]
+name = "f1"
+function = "templar_b2s_relation::provisional_main"
+
 [dependencies]
 cairo_execute = "2.18.0"
 
