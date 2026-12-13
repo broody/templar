@@ -1,0 +1,135 @@
+"""Reproduce the two offline F1 compiler profiles without sharing build output.
+
+Use --full for the extended histories. Each profile is copied from the current
+working sources into an empty directory. Logs survive failures in target/f1.
+See docs/reviews/f1-qualification.md for prerequisites and evidence boundaries.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+PY = [sys.executable, '-I', '-B', '-u']
+TOOLS = {
+    '1.8': ('2.18.0', '0.63.0', '2.10.3'),
+    '1.10': ('2.22.0', '0.64.1', '2.12.0'),
+}
+
+
+def copy_sources(dest):
+    for folder in ('bench/b2s', 'bench/wallet-formats', 'bench/provenance', 'formal/lean'):
+        shutil.copytree(ROOT / folder, dest / folder, ignore=shutil.ignore_patterns(
+            'target', '.lake', '.snfoundry_cache', '__pycache__', '.venv'))
+    for src in ('direct-statement/os_direct', 'm31-small-path/components',
+                'm31-small-path/os_fixture', 'm31-small-path/pack'):
+        path = Path('bench') / (src + '.py')
+        (dest / path).parent.mkdir(exist_ok=True)
+        shutil.copyfile(ROOT / path, dest / path)
+    for artifact in ('state-fixture-target/release/templar-state-fixture',
+                     'prove-outis-target/release/prove-outis'):
+        path = Path('target/m31-small-path') / artifact
+        (dest / path).parent.mkdir(parents=True, exist_ok=True)
+        (dest / path).symlink_to((ROOT / path).resolve(strict=True))
+
+
+def environment(work, profile, prefix):
+    env = dict(os.environ, SCARB_OFFLINE='true')
+    if prefix:
+        env['PATH'] = prefix + os.pathsep + env['PATH']
+    versions = {}
+    scarb, foundry, compiler = TOOLS[profile]
+    for tool, expect in [('scarb', scarb), ('sncast', foundry), ('snforge', foundry),
+                         ('universal-sierra-compiler', compiler)]:
+        version = subprocess.check_output([tool, '--version'], env=env, cwd=work, text=True)
+        if version.split()[:2] != [tool, expect]:
+            raise RuntimeError(f'{profile} requires {tool} {expect}, saw {version.strip()}')
+        versions[tool] = expect
+    return env, versions
+
+
+def run_profile(work, profile, prefix, args, logs, report):
+    copy_sources(work)
+    env, versions = environment(work, profile, prefix)
+    record = report[profile] = dict(tools=versions, passed=[])
+    folder = logs / profile
+    folder.mkdir()
+
+    def run(name, command, cwd='.', required=()):
+        path = folder / (name + '.log')
+        print(profile, name, flush=True)
+        with path.open('w') as stream:
+            proc = subprocess.run(command, cwd=work / cwd, env=env, stdout=stream,
+                                  stderr=subprocess.STDOUT)
+        output = path.read_text()
+        if proc.returncode or any(msg not in output for msg in required):
+            raise RuntimeError(f'{path} failed\n{output[-1100:]}')
+        record['passed'].append(name)
+        return output
+
+    def python(name, path, *params, required=()):
+        return run(name, [*PY, 'bench/' + path + '.py', *params], required=required)
+
+    suite = ('Tests: 311 passed, 0 failed, 0 ignored, 0 filtered out',)
+    if profile == '1.8':
+        python('statement', 'b2s/verify_f1_sierra')
+        python('pool', 'b2s/verify_f1_pool')
+        python('proofs', 'b2s/prove_f1', '--verify', 'bench/b2s/results/f1-native')
+        run('pool-tests', ['snforge', 'test'], 'bench/b2s/pool', suite)
+        run('lean-build', ['lake', 'build'], 'formal/lean')
+        run('lean-tests', ['lake', 'test'], 'formal/lean')
+    else:
+        python('release', 'b2s/verify_f1_release', '--full',
+               required=(*suite, 'Four native proofs verified'))
+    python('vectors', 'b2s/check_f1', '--jobs', str(args.jobs),
+           required=('F1: 53 accepted, 79 rejected, 0 mismatches',))
+    if profile == '1.8':
+        python('wallet', 'wallet-formats/check')
+        python('wallet-f1', 'wallet-formats/check_provisional')
+        python('recovery', 'wallet-formats/check_f1_recovery')
+        python('backlog-tests', 'provenance/check_reviewer_backlog')
+        grid = python('backlog', 'provenance/reviewer_backlog')
+        reference = work / 'bench/provenance/reviewer_backlog.json'
+        if json.loads(grid) != json.loads(reference.read_text()):
+            raise ValueError('reviewer backlog results differ')
+        record['backlog_scenarios'] = len(json.loads(grid)['results'])
+        return
+    for name, count, start, hops in [('payments', 2048 if args.full else 32, 0, 0),
+                                     ('long', 32 if args.full else 2, 2048, 32)]:
+        results = python(name, 'b2s/check_f1_histories', '--jobs', str(args.jobs),
+                         '--histories', str(count), '--start', str(start), '--hops', str(hops))
+        record[name] = json.loads(results.splitlines()[-1])
+    gates = python('gates', 'b2s/check_gate_histories', '--histories', '64' if args.full else '4')
+    record['gates'] = json.loads(gates.splitlines()[-1])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--legacy-path', default=os.getenv('TEMPLAR_F1_LEGACY_PATH'))
+    parser.add_argument('--modern-path', default=os.getenv('TEMPLAR_F1_MODERN_PATH'))
+    parser.add_argument('--jobs', type=int, default=4)
+    parser.add_argument('--full', action='store_true')
+    args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error('jobs must be positive')
+    dest = ROOT / 'target/f1'
+    dest.mkdir(exist_ok=True, parents=True)
+    logs = Path(tempfile.mkdtemp(dir=dest, prefix='checks-'))
+    print('Logs', logs, flush=True)
+    report = dict(full=args.full, complete=False)
+    try:
+        for profile, prefix in [('1.8', args.legacy_path), ('1.10', args.modern_path)]:
+            with tempfile.TemporaryDirectory(prefix='templar-qualification-') as tmp:
+                run_profile(Path(tmp), profile, prefix, args, logs, report)
+        report['complete'] = True
+    finally:
+        (logs / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+    print('Passed', logs / 'report.json')
+
+
+if __name__ == '__main__':
+    main()

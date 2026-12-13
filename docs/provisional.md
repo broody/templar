@@ -16,6 +16,8 @@ Bob can withdraw 275 and must keep 25 under his key. Carol can use 75 and must k
 other 25. Alice's 200 of change from B is also restricted. The
 [pool test](../bench/b2s/pool/src/tests/test_pool_v4/provisional.cairo) executes both
 payments, invalidates Bob's old proof and settles his partial withdrawal.
+The [Sepolia exercise](reviews/f1-sepolia.md) repeated this payment flow with
+native proofs and recovered all three balances from test seeds and chain events.
 
 ## Pool configuration
 
@@ -77,6 +79,11 @@ stop new deposits. The reviewer can approve or withhold a seal after the deadlin
 contract enforces who may act and when. Screening quality and operator availability
 remain external assumptions.
 
+The [Lean capacity model](../formal/lean/Templar/ReviewCapacity.lean) bounds
+new funding during an outage by the unused unresolved budget at its start.
+The [queue study](reviews/f1-qualification.md#review-capacity) illustrates how
+review cadence, window length and previously flagged principal affect that budget.
+
 Each decision emits `Decision(serial, origin, code, root)` and updates a separate
 depth-32 BLAKE2s tree indexed by origin. Leaves are 256-bit integers, initially zero
 (pending), then either 1 (flagged) or 2 (sealed). The amount in `get_review(serial)`
@@ -118,8 +125,11 @@ zeros. `TMF1D` marks a deposit whose position and cutoff will be assigned at set
 authentication and decryption, use `restore` with the expected receiver, trusted
 position, commitment and, only for deposits, the admission cutoff. It checks the
 canonical encoding and recomputes the F1 commitment. The ordinary V4 scanner uses a
-different commitment. This companion does not integrate the app or provide a complete
-scanner. Keep `prepare`'s private witness local. It contains spending keys.
+different commitment. The [F1 recovery reference](../bench/wallet-formats/reference/provisional_recovery.py)
+replays public pages across restarts and branch changes. It assumes a trusted
+snapshot and a counter bound covering every sender reservation. Wallet integration
+and snapshot authentication are still open. Keep `prepare`'s private witness local.
+It contains spending keys.
 
 **Privacy cost.** A recipient of provisional value learns the original public deposit
 position, amount allocated to them and cutoff. They can link that portion to its
@@ -183,6 +193,7 @@ Run from the repository root using the pinned toolchains.
 (cd bench/b2s/cairo && scarb build -p templar_b2s_relation && scarb --profile contract build -p templar_b2s_statement)
 python3 -I -B bench/b2s/check_f1.py
 python3 -I -B bench/wallet-formats/check_provisional.py
+python3 -I -B bench/wallet-formats/check_f1_recovery.py
 (cd bench/b2s/pool && scarb build && snforge test)
 (cd formal/lean && lake build && lake test)
 ```
@@ -205,10 +216,13 @@ the public settlement guards to the same spend. Run
 `python3 -I -B bench/b2s/verify_f1_sierra.py` and
 `python3 -I -B bench/b2s/verify_f1_pool.py`
 after [building the fixture tool](f1-native.md#reproduce).
+The [two-profile procedure](reviews/f1-qualification.md#reproduce) also checks
+the Sierra 1.10 deployment build and exercises longer payment histories.
 
 | Lean results | What they establish in the model |
 |---|---|
 | `inclusive`, `late_final_only`, `terminal` | The cutoff separates the two decisions and neither terminal outcome can change. |
+| `ReviewCapacity.accounting`, `outage`, `headroom` | Admitted principal less approvals determines the change in unresolved value. Without approvals, admissions cannot exceed the initial unused capacity. Flags keep their charge. |
 | `word_injective`, `decision_binds` | Packing preserves the fields. An authenticated path to the current root identifies the decision at that origin under local hash binding. |
 | `all_labels`, `final_flow`, `no_early_exit` | The two directions of the lot checks conserve every active label. Final outputs plus exits equal incoming final value plus retired value. |
 | `Sierra.gate_iff`, `Sierra.gate_iff_check` | Under the stated projection and translation assumptions, the extracted gate accepts exactly the modeled spends whose positive inputs agree on cutoff and treatment per origin. |

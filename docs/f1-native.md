@@ -2,6 +2,12 @@
 
 [Protocol](provisional.md) · [Four proofs](../bench/b2s/results/f1-native/) · [Measurement report](../bench/b2s/results/f1-native/report.json) · [Lean executable](../formal/lean/Templar/F1.lean)
 
+The [Sepolia run](reviews/f1-sepolia.md) used fresh witnesses, live state and
+Sierra 1.10. The measurements and compiled checks below describe the local
+Sierra 1.8 fixtures. The [two-profile qualification](reviews/f1-qualification.md)
+repeats the extraction for the Sepolia classes and verifies a second set of
+four synthetic proofs. Function and statement locations below refer to 1.8.
+
 Four successive spends of the same synthetic balances were proved locally. The
 virtual OS ran the compiled F1 statement on a synthetic one-contract state. Each
 Outis recursive proof verified against an independently reconstructed public output.
@@ -64,8 +70,9 @@ The nine public words of the native proof are
 The first two words frame the bootloader task. The pool test passes the remaining
 seven words to the adapter after its configured `PROOF2` and `VIRTUAL_SNOS` labels.
 The labels and the arrival of transaction facts are simulated. The proof attests
-the virtual statement execution. Settlement runs separately in Foundry. Live
-sequencer dispatch, network finality and production route acceptance remain untested.
+the virtual statement execution. Settlement runs separately in Foundry. The
+[Sepolia exercise](reviews/f1-sepolia.md) also tested gateway submission and
+L2 acceptance for the deployed F1 route.
 
 ## Scope of the Lean proof
 
@@ -289,6 +296,9 @@ nullifier and rollback after a rejected payout. Both rollback tests retry
 successfully with corrected inputs.
 
 ## Reproduce
+
+For both compiler profiles, follow the [qualification instructions](reviews/f1-qualification.md#reproduce).
+The commands here build the shared Rust tools and run the original profile.
 
 Use the pinned Scarb, Foundry and Lean toolchains, Python with `cryptography`, and
 Rust. The Python drivers rebuild their Cairo and Lean targets. The first comparison

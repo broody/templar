@@ -15,30 +15,27 @@ P1 policy settlement and a separate F1 provisional pool. The local suite has
 311 pool tests. [Four F1 proofs](docs/f1-native.md) verified on a desktop.
 Cairo and Lean agreed on 132 shared witnesses. The [payment comparison](docs/reviews/f1-payment-benchmark.md)
 puts F1 and STRK20 in the same desktop proving range.
+The [F1 Sepolia run](docs/reviews/f1-sepolia.md) settled four native proofs
+and recovered the balances of three test wallets from seeds and chain history.
+The [offline qualification](docs/reviews/f1-qualification.md) covers both
+compiler profiles, recovery after restarts, admission bursts and reviewer outages.
 
 ### Next milestones
 
-1. **Measure in Outis.** Start with the browser worker, then Android. Run
+1. **Extend the Lean checks.** Connect actual tree updates and replacement
+   timestamps to modeled snapshots. Check routing and the OS handoff, and
+   independently validate the Sierra translation.
+2. **Measure in Outis.** Start with the browser worker, then Android. Run
    the same F1 and STRK20 fixtures with matched settings. Track peak memory,
    failures and the time spent in each phase of a send. Keep the pinned F1
    statement while the [path experiment](docs/reviews/f1-path-savings.md)
    shows no reliable proving gain.
-2. **Extend the Lean checks alongside device work.** Connect actual tree
-   updates and replacement timestamps to modeled snapshots. Check routing
-   and the OS handoff, and independently validate the Sierra translation.
-3. **Check native proof acceptance on Sepolia.** Build against the target
-   OS and deploy a separate test pool with its fixed F1 route. Verify live
-   settlement against the expected public outputs.
-4. **Complete a wallet payment and recovery exercise.** Register Alice, Bob
-   and Carol. Reproduce the [two-deposit example](docs/provisional.md) with
-   a payment to Bob, a partial forward to Carol, one timely flag and one
-   positive review after the cutoff. Bob must be able to withdraw 275 and
-   retain 25. Restore his wallet from seed and chain history and check the
-   restricted balance and spent notes.
-5. **Exercise failures before an external audit.** Cover stale proofs, a
-   reviewer outage, funding bursts across multiple addresses, and incident
-   mode transitions. Calibrate limits and the review window before adoption.
-   The pilot has no production parameters or deployment.
+3. **Authenticate recovery in the SDK.** Verify registry and pool state at a
+   common finalized block. Exercise restarts and branch replacement with real
+   event pagination, persisted counter reservations and independently checked roots.
+4. **Plan for review outages.** Measure arrivals and review times, set a catch-up
+   target and specify appeals and the treatment of permanently restricted amounts.
+   Repeat the offline scenarios with those inputs. Run both compiler profiles in CI.
 
 The remaining checklist tracks the wider migration from M31 to Blake2s,
 including post-quantum delivery. The device experiment can run on fixtures
@@ -149,7 +146,8 @@ before SDK integration. Live wallet tests require both.
   integration review passed: every suite is green, and five deliberate breaks of policy settlement
   are each caught. Codex implemented B2, and Claude reviewed it. Still unmeasured: the full
   virtual-OS compression count of a policy spend, for B3 or C1.
-- [ ] **B3. Build with Sierra 1.10 and the accepted OS.** Build with Scarb 2.22 or later. Rerun
+- [ ] **B3. Measure all shapes with Sierra 1.10 and the accepted OS.** F1 has
+  [pinned 2.22 artifacts and a replay](docs/reviews/f1-qualification.md). Rerun
   the OS runs on the virtual OS that Sepolia's gateway accepts, and again on 0.14.5.
   Record the largest component and Blake2s count separately for each shape.
   Compare R0 with its 2¹⁸ baseline. The F1 payment already reaches 2²⁰ with
@@ -214,9 +212,10 @@ before SDK integration. Live wallet tests require both.
 - [ ] **E2. Sepolia.** Deploy pool V4, the routing adapter and the R0 and P1 statements, then run
   deposits, spends and withdrawals end to end with real small proofs through the gateway. Each
   on-chain step needs the owner's go-ahead.
-- [ ] **E3. F1 on Sepolia.** Use a fresh single-ERC20 pool, `F1Statement`
-  and the fixed adapter. Run the [payment and recovery exercise](#next-milestones)
-  with test assets and record verified settlement, including a stale proof retry.
+- [x] **E3. F1 on Sepolia.** [Completed 2026-12-13](docs/reviews/f1-sepolia.md)
+  on a fresh single-ERC20 pool with a fixed F1 route. Bob withdrew 275 and
+  retained 25. A fresh scan recovered spent notes and restricted balances.
+  Historical simulations showed stale proof rejection and a successful retry.
 
 ### F. After post-quantum security
 
@@ -295,11 +294,17 @@ before SDK integration. Live wallet tests require both.
   and [matched payment comparison](docs/reviews/f1-payment-benchmark.md) cover
   native proof generation. [Pool execution gas](bench/b2s/README.md#measured-sizes-and-gas)
   is measured separately.
+- [x] **Check the F1 Sepolia build offline.** Rebuild the four Sierra 1.10 classes,
+  compare the selected statement and pool equations, verify the class-bound replay
+  and keep the Sierra 1.8 checks reproducible.
+- [x] **Exercise F1 histories.** Compare payment chains with Lean, test gate usage
+  across funders, restore synthetic wallets across restarts and branch changes,
+  and prove the [outage admission bound](formal/lean/Templar/ReviewCapacity.lean).
 - [ ] **Verify F1 storage and routing.** Connect the actual note frontier, replacement map
   and decision tree writes to the ideal snapshots. Check the pinned adapter and OS handoff
   against the routed execution premise. Independently check the Sierra translation.
-- [ ] **Evaluate F1 before adoption.** Check live proof routing, wallet recovery
-  from full chain history, stale-proof retries and decision outages. Specify appeal rights,
+- [ ] **Evaluate F1 before adoption.** Calibrate outage scenarios and repeat the
+  [Sepolia exercise](docs/reviews/f1-sepolia.md) in the wallet SDK. Specify appeal rights,
   admission capacity for flagged amounts and a tree exhaustion plan.
 - [ ] **Choose the admission rule.** Compare [approval before funding](docs/adr/0031-screening-and-mergeable-notes.md)
   with [a pending deposit and hold](docs/adr/0028-deposit-admission-and-screening.md).

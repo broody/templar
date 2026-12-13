@@ -11,6 +11,13 @@ binding, per-origin conservation, owner retention after a flag, final-only withd
 and invoice limits for decoded values. The ordinary R0 refinement below does not
 extend to the F1 executable or its OS proof.
 
+[`ReviewCapacity.lean`](Templar/ReviewCapacity.lean) relates these review
+decisions to the admission ledger. Under a fixed policy and authenticated
+one-to-one mapping between admission serials and deposit origins, `accounting`
+conserves unresolved principal, `outage` bounds new funding with no approvals
+and `headroom` bounds an accepted amount in the presence of flags. These
+results impose no upper bound on the time a user may wait for approval.
+
 The [F1 decoder and checks](Templar/F1.lean) read a full statement witness.
 `Templar.F1.run_refines` proves that acceptance by this executable implies
 `Provisional.Accepted`. Run `lake build F1Check` to build the batch driver.
@@ -22,7 +29,9 @@ native run's pinned class. [`F1Equivalence.lean`](Templar/F1Equivalence.lean)
 proves their accounting result in both directions and derives the withdrawal
 bound and flagged-owner invariant. `lake build` checks the committed equations.
 The [reproduction steps](../../docs/f1-native.md#reproduce) also check their
-provenance against a fresh contract build.
+provenance against a fresh contract build. The [two-profile check](../../docs/reviews/f1-qualification.md)
+compares the selected equations from the Sierra 1.10 build with the same Lean
+definitions used for Sierra 1.8.
 
 [`F1Wire.lean`](Templar/F1Wire.lean) defines the typed structural reader and
 public fields. [`F1WireEquivalence.lean`](Templar/F1WireEquivalence.lean) proves

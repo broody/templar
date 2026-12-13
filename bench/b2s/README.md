@@ -17,6 +17,9 @@ for the [compiled accounting loops](../../docs/f1-native.md#compiled-accounting-
 and [opening checks](../../docs/f1-native.md#opening-checks).
 The [settlement check](../../docs/f1-native.md#pool-settlement) uses a separate
 PoolV4 class pin for the root, clock, public binding and nullifier checks.
+The [two-profile check](../../docs/reviews/f1-qualification.md) runs
+[`qualify_f1.py`](qualify_f1.py) in disposable copies. It checks the original
+classes and the Sepolia build, then replays payment and gate histories.
 
 The R0 and P1 spends run directly inside Cairo using Starknet's native Blake2s opcode instead of a stacked Poseidon2-M31 circuit. Pool V4 settles P1 spends through a separate verifier route.
 
@@ -301,9 +304,9 @@ Each proof verified. A flipped byte, a truncated proof and a changed output were
 
 ## Limits
 
-- **Scarb 2.18 only.** These sources were built with Scarb 2.18 (Sierra 1.8). Sepolia's gateway is moving to Sierra 1.10, and the Scarb 2.22 build has not been repeated here.
+- **Compiler pins.** Default builds use Scarb 2.18.0 (Sierra 1.8). The [Sepolia pilot](../../docs/reviews/f1-sepolia.md) used Scarb 2.22.0 (Sierra 1.10). [Release checks](verify_f1_release.py) use [separate pins and proofs](results/f1-sierra110/) and regenerate test inputs in isolation.
 - **The transaction version.** `__validate__` accepts only version 3. That was proven with the harness's own INVOKE v3 transaction and with snforge cheats. Whether a real client's proving path sends exactly version 3 is still to check.
-- **Mock verifiers in the pool tests.** The pool tests set proof facts with snforge cheats. No spend has landed on a network.
+- **Proof facts.** Pool tests set proof facts with snforge cheats. The separate [F1 deployment](results/f1-sepolia/report.json) settled four proof-carrying invokes on Sepolia. R0 and P1 still need live V4 settlement tests.
 - **September's OS.** The runs used the virtual OS at `625929ac`. Starknet 0.14.5 will change the OS again.
 - **One desktop, natively.** No phone or browser has run these proofs.
 - **Integration.** The V4 wallet SDK, browser worker and Android proving path are pending. V4 requires no wrapping server.

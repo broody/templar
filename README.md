@@ -10,11 +10,13 @@ Templar is derived from StarkWare's
 compatible with its adapter interface. It makes different choices about privacy boundaries and
 proving ([below](#relation-to-starknet-privacy)).
 
-> **Local prototype.** Pool V4 has no production wallet, deployment or external audit.
-> Earlier M31 pools were deployed on Sepolia. Use test assets only.
+> **Testnet prototype.** The [F1 pilot on Sepolia](docs/reviews/f1-sepolia.md)
+> settled four proof transactions and passed a wallet recovery exercise.
+> There is no production wallet or external audit. Use test assets only.
 
 **Current focus** · [Provisional payments](docs/provisional.md) ·
 [Proofs and Lean checks](docs/f1-native.md) ·
+[Sepolia build and recovery checks](docs/reviews/f1-qualification.md) ·
 [Desktop comparison with STRK20](docs/reviews/f1-payment-benchmark.md) ·
 [Next milestones](TODO.md#next-milestones)
 
@@ -134,8 +136,8 @@ opening to an executor, go offline, and still refund from their seed alone. Pool
 ## How proving works
 
 The V4 design runs a Cairo statement account and proves its execution locally.
-The desktop harness implements this flow through proof verification. Wallet
-integration and live V4 settlement are still pending.
+The desktop harness generated and submitted F1 proofs to Sepolia. Wallet
+integration and live settlement for standard V4 remain pending.
 
 ```text
 wallet (aimed at phones and browsers)                                       Starknet
@@ -185,18 +187,23 @@ results](docs/reviews/f1-payment-benchmark.md) and [earlier R0 measurements](ben
 
 - [Pool V4 and the Cairo statements](bench/b2s/README.md) run locally. The pool
   suite covers 311 cases across ordinary, policy, admission and provisional flows.
-- [Four native F1 proofs](docs/f1-native.md) verified. The pool replay simulates
-  the OS handoff. On 132 shared witnesses, Cairo and Lean agreed on 53 accepts
-  and 79 rejections.
+- The [offline checks](docs/reviews/f1-qualification.md) verified four synthetic
+  F1 proofs per compiler profile. The selected equations from the Sepolia build
+  matched the Lean definitions. On both profiles Cairo and Lean agreed on 53
+  accepts and 79 rejections. An additional 9,344 synthetic spends agreed on the
+  newer profile.
+- The [Sepolia pilot](docs/reviews/f1-sepolia.md) settled two payments, a
+  partial withdrawal and a same-owner transfer of restricted value. A fresh
+  scan recovered all three wallets from test seeds and chain history.
 - The [Lean models](formal/lean/README.md) connect selected compiled checks to
   the spending rules and modeled settlement. Actual storage updates, proof
   routing and the Sierra translation remain outside the verified boundary.
 - The [wallet reference](bench/wallet-formats/README.md) covers key derivation,
   contacts, encrypted delivery and recovery. The [V4 contracts](docs/pool-v4-spec.md)
   implement registration, contact records, 310-byte notes and history accumulators.
-- **Next** is a matched browser and Android comparison in Outis, alongside
-  storage and routing verification. The [roadmap](TODO.md#next-milestones)
-  defines the Sepolia payment and wallet recovery exercise.
+- [Next milestones](TODO.md#next-milestones) include independently authenticated
+  wallet recovery, checking storage and routing, calibrating review capacity
+  and measuring payments in Outis on browsers and Android.
 
 ## Repository map
 

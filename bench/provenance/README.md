@@ -130,6 +130,19 @@ python3 -I bench/provenance/spigot.py
 python3 -I bench/provenance/check_spigot.py
 ```
 
+## Reviewer backlog
+
+The [queue experiment](../../docs/reviews/f1-qualification.md#review-capacity)
+isolates the unresolved budget under three review windows, with and without
+existing flags. It uses synthetic arrivals, hourly reviews and no retries.
+Reproduce the [30 cases](reviewer_backlog.json) and their accounting checks
+from the repository root.
+
+```sh
+python3 -I -B bench/provenance/check_reviewer_backlog.py
+python3 -I -B bench/provenance/reviewer_backlog.py
+```
+
 ## Pilot and follow-up work
 
 The [Cairo implementation and Lean checks](../../docs/f1-native.md) cover the F1
