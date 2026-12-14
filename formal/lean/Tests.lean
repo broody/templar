@@ -695,3 +695,42 @@ example : capacity policy (tight 76) .strict ⟨1,124,true,2⟩ = .ok := by deci
 example : capacity policy (tight 76) .strict ⟨1,125,true,2⟩ = .flow := by decide
 
 end Templar.F1.AdmissionTests
+
+namespace Templar.F1.EntryTests
+open Cairo
+
+private def rules : Lifetime.Rules :=
+  ⟨⟨1,2,3,4096,100,1500⟩, ⟨fun _ => 100, fun _ => 200, 300, 3600⟩, ⟨7,8,9,60⟩, fun _ => 0⟩
+private def req : Spigot.Request := ⟨1,20,3,4⟩
+
+example : (install rules 7 7 5 0 100 false true).isSome = true := by decide
+example : (install rules 7 8 5 0 100 false true).isNone = true := by decide
+example : (install rules 7 7 5 1 100 false true).isNone = true := by decide
+example : (install rules 7 7 5 0 100 true true).isNone = true := by decide
+example : (install rules 7 7 2 0 100 false true).isNone = true := by decide
+example : (install {rules with roles := ⟨7,7,9,60⟩} 7 7 5 0 100 false true).isNone = true := by
+  decide
+
+-- Both counters stop before the u64 wrap.
+example : (edit rules.roles {version := 2^64-1} 9 100
+    (.rotate (2^64-1) .normal)).isNone = true := by decide
+example : (edit rules.roles {lastSerial := 2^64-1} 7 100
+    (.issue req 1 160)).isNone = true := by decide
+
+-- Reject truncated, oversized and out-of-range public words before hashing.
+example : (request #[] 1 20 [7] []).isNone = true := by decide
+example : (Wire.finish Wire.digest [7,8,0]).isNone = true := by decide
+example : (Wire.finish Wire.digest [2^128,8]).isNone = true := by decide
+example : (delivery #[] (List.replicate 9 0)).isNone = true := by decide
+example : (delivery #[] (2^248 :: List.replicate 9 0)).isNone = true := by decide
+
+example : exactPull 50 70 30 10 20 true = true := by decide
+example : exactPull 50 69 30 10 20 true = false := by decide
+example : exactPull 50 70 30 9 20 true = false := by decide
+example : exactPull 50 70 30 10 20 false = false := by decide
+example : payout 70 50 20 true = true := by decide
+example : payout 70 51 20 true = false := by decide
+example : payout 70 50 20 false = false := by decide
+example : payout 70 70 0 false = true := by decide
+
+end Templar.F1.EntryTests

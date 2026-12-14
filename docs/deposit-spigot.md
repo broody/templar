@@ -9,7 +9,9 @@ Experimental single-asset initializer · 2026-12-13 · [Cairo interface](../benc
 The [F1 pilot](provisional.md) uses the same gate with a separate initializer and spend relation.
 It adds limited retroactive exclusion, positive approvals and wallet preferences.
 The [F1 lifetime proof](reviews/f1-lifetime.md) relates each consumed grant to
-one deposit origin and tracks the charge through review and payment. The rest
+one deposit origin and tracks the charge through review and payment. The
+[F1 entry checks](reviews/f1-correspondence.md) compare these transitions
+with Pool V4 on both compiler profiles. The rest
 of this document describes the admission-only pilot.
 
 ## Choose a deployment once

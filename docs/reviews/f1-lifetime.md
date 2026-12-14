@@ -157,14 +157,11 @@ still has to choose and bind the right inputs to those services.
    and the choice of a review window remain separate. A pending deposit
    still needs explicit approval after its deadline.
 
-The next application check should follow the same request through
-[`PoolV4`](../../bench/b2s/pool/src/pool_v4.cairo). Start at `deposit` and
-trace the funder, amount, inner digest and ciphertext digest into the
-grant key. Show that `charge_admission` clears that grant, writes the
-review under its serial and returns the cutoff used in the commitment.
-Then connect the origin written at the pre-insertion count to the leaf
-read by `decide`. Deployment policy, token compatibility and wallet
-recovery require separate evidence.
+The [entry-point follow-up](f1-correspondence.md) traces the request through
+[`PoolV4`](../../bench/b2s/pool/src/pool_v4.cairo), including grant consumption,
+the review under that serial and the pre-insertion origin. It checks refusal
+and logical updates in Lean and selected operands in both compiled programs.
+Deployment policy, token compatibility and wallet recovery require separate evidence.
 
 ## Reproduce
 

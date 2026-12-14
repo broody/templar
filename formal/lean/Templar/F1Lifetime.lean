@@ -452,7 +452,8 @@ theorem payment_from_facts {ark genuine adapter pin t p proof facts}
       run.emissions = [e] → e.frame.calldata = 457 :: raw →
       Settlement.Execution p.chain raw w → Settlement.Binding ark s.pool p w ∧ Binds c.cfg s.book w) :
     ∃ run e raw w, genuine run ∧ Routing.Recovery ark adapter pin t p proof facts run e raw w ∧
-      Settlement.Settled s.pool t p raw w ∧ Reachable c (payment s t p w) := by
+      Settlement.Settled s.pool t p raw w ∧ Step c s (payment s t p w) ∧
+      Reachable c (payment s t p w) := by
   have h := reachable history
   obtain ⟨⟨run,e,raw,w,real,recovered,settled⟩, _⟩ :=
     Routing.settle_from_facts installed os pinned outer h.pool h.store guards readable
@@ -463,8 +464,9 @@ theorem payment_from_facts {ark genuine adapter pin t p proof facts}
   have matchInput := (binding run e raw w real recovered.facts_eq recovered.sole
     recovered.calldata (recovered.routed positive).1).2
   obtain ⟨mode, now, steps⟩ := history
-  exact ⟨run, e, raw, w, real, recovered, settled, mode, now, .next steps
-    (.spend (raw := raw) (verdict := Routing.verdict ark adapter pin p proof facts)
-      ⟨guards, readable, settled, matchInput⟩)⟩
+  have one : Step c s (payment s t p w) :=
+    .spend (raw := raw) (verdict := Routing.verdict ark adapter pin p proof facts)
+      ⟨guards, readable, settled, matchInput⟩
+  exact ⟨run, e, raw, w, real, recovered, settled, one, mode, now, .next steps one⟩
 
 end Templar.F1.Lifetime

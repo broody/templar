@@ -203,12 +203,18 @@ results](docs/reviews/f1-payment-benchmark.md) and [earlier R0 measurements](ben
   reviews, live notes and withdrawals in one Lean model. It proves that live
   claims equal the reserve and that a flag preserves each holder's share.
   Approval releases deposit capacity once. A later spend converts approved
-  value. Full correspondence with the Cairo entry points remains open.
+  value.
+- The [F1 entry-point checks](docs/reviews/f1-correspondence.md) connect
+  Pool V4's grant, deposit and review logic to that proof. Lean checks
+  acceptance, rejection and the resulting logical storage. Both compiler
+  profiles replay 50 attempts in each storage mode, including a failed
+  token pull and a successful retry. The proof relies on the source
+  translation and covers selected compiled operations.
 - The [wallet reference](bench/wallet-formats/README.md) covers key derivation,
   contacts, encrypted delivery and recovery. The [V4 contracts](docs/pool-v4-spec.md)
   implement registration, contact records, 310-byte notes and history accumulators.
-- [Next milestones](TODO.md#next-milestones) include checking how Pool V4
-  uses grants and review records, authenticating wallet recovery, calibrating
+- [Next milestones](TODO.md#next-milestones) include verifying event history
+  and checkpoints, authenticating wallet recovery, calibrating
   review capacity and measuring payments in Outis on browsers and Android.
 
 ## Repository map

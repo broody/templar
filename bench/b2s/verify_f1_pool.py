@@ -19,6 +19,8 @@ from f1_slots import cond, wrap
 from f1_wire import Flow, Wire, UNKNOWN as U, join, target
 from verify_f1_sierra import FIXTURE, LEAN
 import f1_effects
+import f1_entry
+import f1_gate_effects
 import f1_route
 import f1_storage
 
@@ -367,6 +369,8 @@ def main():
         program = json.loads(path.read_text())
         expected = generate(program)
         sensitivity(program, expected)
+        f1_entry.verify(HERE)
+        f1_gate_effects.verify(program, json.loads(CLASS.read_text()))
         f1_effects.verify(program, CURRENT, SUPERSEDED)
         adapter = CLASS.with_name("templar_b2s_pool_RoutingAdapter.contract_class.json")
         require(hashlib.sha256(adapter.read_bytes()).hexdigest() == f1_route.LEGACY,
@@ -382,7 +386,7 @@ def main():
     else:
         require(GENERATED.read_bytes() == expected.encode(), "F1SierraPool.lean differs")
         lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
-        subprocess.run([lake, "build", "F1Replay"], cwd=LEAN, check=True)
+        subprocess.run([lake, "build", "F1Lifecycle", "F1Replay"], cwd=LEAN, check=True)
         if args.storage:
             f1_storage.legacy()
         print(f"Checked F1 settlement slices of {PIN}")

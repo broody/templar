@@ -28,7 +28,13 @@ connects them to logical storage and routed settlement in one history.
 [`F1Calls`](Templar/F1Calls.lean) gives executable entry guards and proves
 decision finality. [`F1Authority`](Templar/F1Authority.lean) recovers an
 issuance and any required endorsement for each admitted request.
-`lake build F1GateCheck F1Replay` builds the gate and mixed payment drivers.
+The [entry-point proof](../../docs/reviews/f1-correspondence.md) relates
+the generated [Cairo equations](Templar/F1Cairo.lean) and [logical maps](Templar/F1GateSlots.lean)
+to these calls. [F1GateBridge](Templar/F1GateBridge.lean) includes refusal.
+[F1Entry](Templar/F1Entry.lean) composes the transitions for a fixed deployment.
+[F1Widths](Templar/F1Widths.lean) bounds the rolling scans and balance additions.
+[F1EntryFacts](Templar/F1EntryFacts.lean) gives the deposit and review consequences.
+`lake build F1GateCheck F1Lifecycle F1Replay` builds all three replay drivers.
 
 The [F1 decoder and checks](Templar/F1.lean) read a full statement witness.
 `Templar.F1.run_refines` proves that acceptance by this executable implies

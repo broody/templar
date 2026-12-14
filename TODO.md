@@ -19,14 +19,17 @@ The [F1 Sepolia run](docs/reviews/f1-sepolia.md) settled four native proofs
 and recovered the balances of three test wallets from seeds and chain history.
 The [offline qualification](docs/reviews/f1-qualification.md) covers both
 compiler profiles, recovery after restarts, admission bursts and reviewer outages.
+The [F1 entry-point checks](docs/reviews/f1-correspondence.md) now link the
+grant, deposit, review and payment transitions to the lifetime model. Both
+profiles check the critical storage operands and replay failed calls.
 
 ### Next milestones
 
-1. **Connect Pool V4 entry points to the [F1 lifetime proof](docs/reviews/f1-lifetime.md).**
-   Trust Starknet execution and native proof verification. Trace Templar's
-   request fields, role and configuration reads, grant keys, review serials
-   and origin writes through Cairo. Check that the actual calls implement
-   the modeled transitions, including rejection and token failure.
+1. **Extend the F1 proof to the history wallets read.** Connect the
+   publication and nullifier event fields, delivery map, accumulator folds
+   and checkpoint writes to the same committed transitions. Include
+   checkpoint boundaries and aborted calls. Keep the [entry-point proof
+   assumptions](docs/reviews/f1-correspondence.md#scope) explicit.
 2. **Measure in Outis.** Start with the browser worker, then Android. Run
    the same F1 and STRK20 fixtures with matched settings. Track peak memory,
    failures and the time spent in each phase of a send. Keep the pinned F1

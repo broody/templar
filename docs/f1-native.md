@@ -295,7 +295,9 @@ from modeled calls starting at installation. Both rely on atomic rollback
 and exact token transfers. The extractor trusts output parsing and delivery
 hashing in function 261, Poseidon internals in 127 and span copying in 114.
 The compiled storage traces check selected operands against the logical
-updates. The mapping from those traces to Lean still needs independent validation.
+updates. The [entry-point proof and replay](reviews/f1-correspondence.md)
+add a source translation, trace the grant and origin operands and check raw
+publication against the statement. The translation itself remains trusted.
 
 The [Foundry tests](../bench/b2s/pool/src/tests/test_pool_v4/provisional.cairo)
 execute the statement and pool with simulated proof facts. They cover the last

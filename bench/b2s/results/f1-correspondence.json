@@ -1,0 +1,123 @@
+{
+  "full": true,
+  "complete": true,
+  "1.8": {
+    "tools": {
+      "scarb": "2.18.0",
+      "sncast": "0.63.0",
+      "snforge": "0.63.0",
+      "universal-sierra-compiler": "2.10.3"
+    },
+    "passed": [
+      "statement",
+      "pool",
+      "proofs",
+      "pool-tests",
+      "lean-build",
+      "lean-tests",
+      "vectors",
+      "wallet",
+      "wallet-f1",
+      "recovery",
+      "backlog-tests",
+      "backlog"
+    ],
+    "refinement": {
+      "route_operands": 15,
+      "storage_effects": true,
+      "payout_retry": true,
+      "cairo_bodies": 42,
+      "source_controls": 12,
+      "gate_slices": 13,
+      "gate_operands": 71,
+      "selectors": 9,
+      "lifecycle_attempts_per_mode": 50,
+      "lifetime_claims": true,
+      "out_of_order_grants": true,
+      "storage_snapshots": {
+        "nodes": 10,
+        "frontier": 10
+      }
+    },
+    "backlog_scenarios": 30
+  },
+  "1.10": {
+    "tools": {
+      "scarb": "2.22.0",
+      "sncast": "0.64.1",
+      "snforge": "0.64.1",
+      "universal-sierra-compiler": "2.12.0"
+    },
+    "passed": [
+      "release",
+      "vectors",
+      "payments",
+      "long",
+      "gates"
+    ],
+    "refinement": {
+      "route_operands": 15,
+      "storage_effects": true,
+      "payout_retry": true,
+      "cairo_bodies": 42,
+      "source_controls": 12,
+      "gate_slices": 13,
+      "gate_operands": 71,
+      "selectors": 9,
+      "lifecycle_attempts_per_mode": 50,
+      "lifetime_claims": true,
+      "out_of_order_grants": true,
+      "storage_snapshots": {
+        "nodes": 10,
+        "frontier": 10
+      }
+    },
+    "payments": {
+      "extra_hops": 0,
+      "first_seed": 0,
+      "histories": 2048,
+      "mismatches": 0,
+      "steps": {
+        "catch-up": 512,
+        "forward": 2048,
+        "later-seal": 512,
+        "overdue": 512,
+        "partial-exit": 1536,
+        "payment": 2048,
+        "retain": 1024
+      }
+    },
+    "long": {
+      "extra_hops": 32,
+      "first_seed": 2048,
+      "histories": 32,
+      "mismatches": 0,
+      "steps": {
+        "catch-up": 8,
+        "forward": 32,
+        "later-seal": 8,
+        "overdue": 8,
+        "partial-exit": 24,
+        "payment": 32,
+        "repartition": 1024,
+        "retain": 16
+      }
+    },
+    "gates": {
+      "counts": {
+        "GATE_ENDORSEMENT": 236,
+        "GATE_FLOW_CAP": 124,
+        "GATE_OPEN_CAP": 137,
+        "GATE_PAUSED": 290,
+        "deposit": 460,
+        "flag": 102,
+        "mode": 420,
+        "seal": 279
+      },
+      "first_seed": 0,
+      "histories": 64,
+      "steps": 32,
+      "lean_actions": 2048
+    }
+  }
+}

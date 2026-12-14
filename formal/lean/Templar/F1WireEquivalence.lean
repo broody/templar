@@ -73,6 +73,12 @@ private theorem pair : Enc digest halves := by
     · simp [digest, Seq.seq, Functor.map, word, l, u] at h
   · simp [digest, Seq.seq, Functor.map, word, l] at h
 
+theorem digest_roundtrip {raw x} (ok : finish digest raw = some x) : halves x = raw := by
+  simp [finish, Option.bind_eq_some_iff, guard] at ok
+  obtain ⟨_, _, hr, rfl, rfl⟩ := ok
+  obtain ⟨_, hl, el⟩ := pair hr
+  exact el.trans hl.symm
+
 private theorem siblings (n : Nat) : Enc (many digest n) (fun xs => xs.flatMap halves) := by
   induction n with
   | zero =>

@@ -76,6 +76,11 @@ def run_profile(work, profile, prefix, args, logs, report):
 
     suite = ('Tests: 311 passed, 0 failed, 0 ignored, 0 filtered out',)
     refinement = ('F1SierraRoute.lean equations and 15 route operand checks passed',
+                  'Checked 42 Cairo entry and helper bodies',
+                  'Checked 12 Cairo source substitutions',
+                  'Checked 9 gate and spend selectors and 13 Sierra operand slices',
+                  'Checked 71 gate operand substitutions',
+                  'Checked 50 lifecycle attempts in each of 2 storage modes',
                   'Checked note rounds, root stamps, decision leaf and path writes',
                   'Checked 10 Lean snapshots in each of 2 storage modes including rollback',
                   'Checked grant order, lifetime claims, release and retirement in both modes')
@@ -90,6 +95,8 @@ def run_profile(work, profile, prefix, args, logs, report):
         python('release', 'b2s/verify_f1_release', '--full',
                required=(*suite, *refinement, 'Four native proofs verified'))
     record['refinement'] = dict(route_operands=15, storage_effects=True, payout_retry=True,
+                                cairo_bodies=42, source_controls=12, gate_slices=13,
+                                gate_operands=71, selectors=9, lifecycle_attempts_per_mode=50,
                                 lifetime_claims=True, out_of_order_grants=True,
                                 storage_snapshots={'nodes': 10, 'frontier': 10})
     python('vectors', 'b2s/check_f1', '--jobs', str(args.jobs),

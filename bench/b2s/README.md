@@ -25,6 +25,10 @@ temporary copies of the test suite.
 The [lifetime replay](../../docs/reviews/f1-lifetime.md) uses grants out of
 order and checks release of admission capacity, conversion and per-holder
 balances. Only the public fields are compared with contract storage.
+The [entry-point checks](../../docs/reviews/f1-correspondence.md) compare
+the equations from [Cairo](f1_entry.py) with Lean, trace the compiled
+[gate operands](f1_gate_effects.py) and replay [standalone grant, deposit
+and review attempts](f1_lifecycle.cairo) in each storage mode.
 [`check_gate_histories.py`](check_gate_histories.py) passes actions to
 Lean and Cairo and checks both against an independent receipt history.
 The [two-profile check](../../docs/reviews/f1-qualification.md) runs
