@@ -18,6 +18,18 @@ conserves unresolved principal, `outage` bounds new funding with no approvals
 and `headroom` bounds an accepted amount in the presence of flags. These
 results impose no upper bound on the time a user may wait for approval.
 
+The [F1 lifetime model](../../docs/reviews/f1-lifetime.md) proves the
+serial-to-origin relation for its own histories, starting at installation.
+[`F1Admission`](Templar/F1Admission.lean) and [`F1Register`](Templar/F1Register.lean)
+track grants, rolling limits and reviews. [`F1Claims`](Templar/F1Claims.lean)
+and [`F1Balances`](Templar/F1Balances.lean) track live and consumed positions,
+converted principal and per-holder quantities. [`F1Lifetime`](Templar/F1Lifetime.lean)
+connects them to logical storage and routed settlement in one history.
+[`F1Calls`](Templar/F1Calls.lean) gives executable entry guards and proves
+decision finality. [`F1Authority`](Templar/F1Authority.lean) recovers an
+issuance and any required endorsement for each admitted request.
+`lake build F1GateCheck F1Replay` builds the gate and mixed payment drivers.
+
 The [F1 decoder and checks](Templar/F1.lean) read a full statement witness.
 `Templar.F1.run_refines` proves that acceptance by this executable implies
 `Provisional.Accepted`. Run `lake build F1Check` to build the batch driver.
@@ -70,6 +82,8 @@ adapter model. `Routing.settle_from_facts` recovers a witness from attested
 facts and proves the committed storage represents a valid next state.
 [`F1Replay.lean`](F1Replay.lean) produces the expected slots for the
 [two-profile replay and its trust boundaries](../../docs/reviews/f1-storage-routing.md).
+
+## Ordinary R0 accounting
 
 For any accepted trace of the abstract Pool V4 machine, under the local binding assumptions below, the following holds **independently for every asset**.
 

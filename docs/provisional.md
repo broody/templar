@@ -232,12 +232,17 @@ the Sierra 1.10 deployment build and exercises longer payment histories.
 | `Settlement.refines`, `Settled.retained`, `Settled.exit_bound` | A successful modeled settlement with a sound routed execution and local binding yields an accepted spend at the current registry, with timing, owner retention and withdrawal bounds. |
 | `Storage.publish_refines`, `review_refines`, `transaction_refines` | The two note storage modes, root stamps, decision paths, spent bits and modeled rollback preserve the corresponding settlement state under the storage assumptions. |
 | `Routing.adapter_eq`, `recover`, `settle_from_facts` | The singleton adapter checks and attested facts identify a matching statement witness. On successful settlement the updated store represents a valid next state. |
+| `Lifetime.conservation`, `per_deposit`, `provenance`, `budget` | Live value equals the reserve. Every positive label traces to a unique deposit. Approval releases capacity and sets an upper bound on conversions. |
+| `Lifetime.deposit_authority`, `requires_endorsement`, `serial_stable`, `decision_final` | Successful modeled deposits require a matching grant. Serial assignments survive later calls. A reviewer can decide once and only approval releases the charge. |
+| `Lifetime.locked`, `flagged_balance` | A pending label past its cutoff stays with each holder until approval. A flag preserves each holder's share for all subsequent modeled calls. |
 | `Settlement.trace_valid`, `no_replay`, `Settled.no_position_replay` | The modeled history preserves note prefixes, custody accounting and digest uniqueness. Position uniqueness also needs binding of the nullifier key. |
 | `held_owner`, `frozen_across_spends`, `carry_only` | A retained amount stays with its owner. A flagged label's per-owner balance survives repeated modeled spends and reordering. |
 | `invoice_split`, `invoice_final_only` | One limit covers both parts of a split invoice. A zero limit requires every positive lot to be sealed. |
 
-The [remaining assumptions](reviews/f1-storage-routing.md) include correct
-Sierra translation, authenticated OS facts, pinned class semantics, storage
-addressing, review lookup, local hash binding, rollback and exact token payments.
-The proof does not cover the full wallet, verifier, token or custody system.
+The [lifetime proof and mixed replay](reviews/f1-lifetime.md) derive the
+grant and review relationships in the model. The [execution assumptions](reviews/f1-storage-routing.md)
+include correct Sierra translation, authenticated OS facts, pinned class
+semantics, storage addressing, local hash binding, rollback and exact token
+payments. Full Cairo entry point correspondence, deployment configuration
+and wallet recovery remain separate checks.
 The ordinary R0 refinement is separate. This pilot has no production deployment or audit.

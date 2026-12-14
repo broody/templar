@@ -1,6 +1,7 @@
 // Appended to the spigot test module in a disposable copy by check_gate_histories.py.
 // Each scenario uses a fresh pool. Only funding and review entry points are called.
 use snforge_std::fs::{FileTrait, read_txt};
+use snforge_std::{load, map_entry_address};
 use crate::provisional::{IProvisionalDispatcher, IProvisionalDispatcherTrait};
 use crate::spigot::Usage;
 
@@ -17,6 +18,9 @@ struct Frame {
     held: u128,
     leaves: u64,
     root: u256,
+    charge: u128,
+    deadline: u64,
+    origin: u32,
 }
 
 #[feature("safe_dispatcher")]
@@ -63,6 +67,11 @@ fn history_frame(e: Env, live: IProvisionalDispatcher, frame: Frame) {
     assert_eq!(e.pool.get_held(token.into()), frame.held.into());
     assert_eq!(e.erc20.balance_of(pool), frame.held.into());
     assert_eq!(live.get_decision_node(32, 0), frame.root);
+    let review = gate(e).get_review(frame.serial);
+    assert_eq!(review.amount, frame.charge);
+    assert_eq!(review.cutoff, frame.deadline);
+    let slot = map_entry_address(selector!("origins"), array![frame.serial.into()].span());
+    assert_eq!(*load(pool, slot, 1).at(0), frame.origin.into());
 }
 
 fn run_history(path: ByteArray) {

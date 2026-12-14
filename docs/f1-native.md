@@ -289,7 +289,9 @@ settlement result and the invariant for the committed store.
 syscalls, storage layout and map addressing, successful checked arithmetic,
 local hash binding, historical code identity and genuine OS execution.
 The native verifier, chain anchoring and PROOF2 handoff remain external.
-The model assumes authorized review and serial lookup, atomic rollback
+The settlement theorem assumes authorized review and serial lookup.
+The [F1 lifetime model](reviews/f1-lifetime.md) derives those relationships
+from modeled calls starting at installation. Both rely on atomic rollback
 and exact token transfers. The extractor trusts output parsing and delivery
 hashing in function 261, Poseidon internals in 127 and span copying in 114.
 The compiled storage traces check selected operands against the logical

@@ -56,6 +56,11 @@ phone memory use or wallet send latency.
   tree. They assume genuine OS facts, pinned code semantics, local hash binding
   and correct translation and storage addressing. The storage replay also
   checks a failed payout and a successful retry against Lean.
+- **Deposit accounting.** In the F1 model, live claims equal the reserve
+  after each call. A flag preserves each holder's share. Approval releases
+  deposit capacity once, even if a holder spends much later. The replay
+  checks grants consumed out of order. Full verification of the Cairo entry
+  points remains open.
 - **Wallet.** The reference tests cover encrypted delivery and recipient
   policy. The Sepolia exercise recovered three test wallets from their seeds
   and chain history. Independently authenticated recovery in the wallet SDK

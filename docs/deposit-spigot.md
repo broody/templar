@@ -7,8 +7,10 @@ Experimental single-asset initializer · 2026-12-13 · [Cairo interface](../benc
 **In admission-only mode, review tracks capacity only.** An unresolved deposit counts against an outstanding limit even if the holder withdraws immediately. The reviewer cannot freeze an admitted ordinary note. This implements the entry control from the [spigot study](reviews/deposit-spigot.md).
 
 The [F1 pilot](provisional.md) uses the same gate with a separate initializer and spend relation.
-It adds limited retroactive exclusion, positive approvals and wallet preferences. The rest of
-this document describes the admission-only pilot.
+It adds limited retroactive exclusion, positive approvals and wallet preferences.
+The [F1 lifetime proof](reviews/f1-lifetime.md) relates each consumed grant to
+one deposit origin and tracks the charge through review and payment. The rest
+of this document describes the admission-only pilot.
 
 ## Choose a deployment once
 

@@ -660,3 +660,38 @@ example : check [] [7, 6, 42] (facts 90 ++ [0]) = false := by decide
 example : (Storage.Store.install false 91).last = 91 := by decide
 
 end Templar.F1.RouteTests
+
+namespace Templar.F1.AdmissionTests
+open Admission Spigot
+
+private def roles : Roles := ⟨7,8,9,60⟩
+private def req : Request := ⟨1,20,3,4⟩
+private def grant := issue {} req 160
+private def stale := rotate grant .normal
+
+example : (manage roles {} 7 100 (.issue req 1 160)).isSome = true := by decide
+example : (manage roles {} 8 100 (.issue req 1 160)).isNone = true := by decide
+example : (manage roles {} 7 100 (.issue req 1 161)).isNone = true := by decide
+example : (manage roles {} 7 100 (.issue req 2 160)).isNone = true := by decide
+example : (manage roles grant 7 130 (.endorse req 1)).isNone = true := by decide
+example : (manage roles grant 8 159 (.endorse req 1)).isSome = true := by decide
+example : (manage roles grant 8 160 (.endorse req 1)).isNone = true := by decide
+example : (manage roles grant 8 130 (.rotate 1 .normal)).isNone = true := by decide
+example : (manage roles grant 9 130 (.rotate 1 .normal)).isSome = true := by decide
+example : (manage roles stale 8 130 (.endorse req 1)).isNone = true := by decide
+example : (manage roles stale 8 130 (.revoke req 1)).isSome = true := by decide
+example : (manage roles stale 7 130 (.revoke req 2)).isNone = true := by decide
+
+private def policy : Policy := ⟨fun _ => 100, fun _ => 200, 300, 3600⟩
+private def tight (n : Nat) : Ledger :=
+  {history := [⟨1,n,true,1⟩], latched := true, last := 1, unresolved := n}
+
+-- At exactly 75% the latch resets. A crossing request itself needs endorsement.
+example : capacity policy (tight 75) .normal ⟨1,25,false,2⟩ = .ok := by decide
+example : capacity policy (tight 75) .normal ⟨1,26,false,2⟩ = .endorsement := by decide
+example : capacity policy (tight 76) .normal ⟨1,1,false,2⟩ = .endorsement := by decide
+example : capacity policy (tight 75) .strict ⟨1,1,false,2⟩ = .endorsement := by decide
+example : capacity policy (tight 76) .strict ⟨1,124,true,2⟩ = .ok := by decide
+example : capacity policy (tight 76) .strict ⟨1,125,true,2⟩ = .flow := by decide
+
+end Templar.F1.AdmissionTests

@@ -7,6 +7,32 @@ fn next_digest(ref stream: Span<felt252>) -> u256 {
     Serde::deserialize(ref stream).unwrap()
 }
 
+fn fixture_request(mut data: Span<felt252>, amount: u128) -> Request {
+    let inner = next_digest(ref data);
+    Request { funder: test_address(), amount, inner, delivery: delivery_digest(data.slice(0, 10)) }
+}
+
+fn prepare_grants(e: Env, data: Span<felt252>) -> (Request, Request) {
+    let a = fixture_request(data, 350);
+    let b = fixture_request(data.slice(12, 12), 250);
+    let stale = authorize(e, a);
+    super::spigot::mode(e, crate::spigot::NORMAL);
+    gate(e).revoke_deposit(a, stale);
+    assert_eq!(gate(e).get_grant(a).serial, 0);
+    assert_eq!(authorize(e, b), 2);
+    assert_eq!(authorize(e, a), 3);
+    (a, b)
+}
+
+fn consume_grant(e: Env, r: Request, ref data: Span<felt252>) -> u64 {
+    let id = gate(e).get_grant(r).serial;
+    let inner = next_digest(ref data);
+    e.pool.deposit(e.erc20.contract_address, r.amount, to_span(inner), data.slice(0, 10));
+    data = data.slice(10, data.len() - 10);
+    assert_eq!(gate(e).get_grant(r).serial, 0);
+    id
+}
+
 fn check_snapshot(e: Env, live: IProvisionalDispatcher, ref stream: Span<felt252>) {
     let pool = e.pool.contract_address;
     let count: u64 = Serde::deserialize(ref stream).unwrap();
@@ -15,6 +41,16 @@ fn check_snapshot(e: Env, live: IProvisionalDispatcher, ref stream: Span<felt252
     let held: u128 = Serde::deserialize(ref stream).unwrap();
     assert_eq!(e.pool.get_held(e.erc20.contract_address.into()), held.into());
     assert_eq!(e.erc20.balance_of(pool), held.into());
+    let usage = gate(e).get_usage();
+    assert_eq!(usage.unresolved, Serde::deserialize(ref stream).unwrap());
+    assert_eq!(usage.version, Serde::deserialize(ref stream).unwrap());
+    for id in 1..4_u64 {
+        let review = gate(e).get_review(id);
+        assert_eq!(review.amount, Serde::deserialize(ref stream).unwrap());
+        assert_eq!(review.cutoff, Serde::deserialize(ref stream).unwrap());
+        let slot = map_entry_address(selector!("origins"), array![id.into()].span());
+        assert_eq!(*load(pool, slot, 1).at(0), *stream.pop_front().unwrap());
+    }
     assert_eq!(read_u256(e.tree.get_root()), next_digest(ref stream));
     assert_eq!(live.get_decision_node(32, 0), next_digest(ref stream));
 

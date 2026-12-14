@@ -77,7 +77,8 @@ def run_profile(work, profile, prefix, args, logs, report):
     suite = ('Tests: 311 passed, 0 failed, 0 ignored, 0 filtered out',)
     refinement = ('F1SierraRoute.lean equations and 15 route operand checks passed',
                   'Checked note rounds, root stamps, decision leaf and path writes',
-                  'Checked 10 Lean snapshots in each of 2 storage modes including rollback')
+                  'Checked 10 Lean snapshots in each of 2 storage modes including rollback',
+                  'Checked grant order, lifetime claims, release and retirement in both modes')
     if profile == '1.8':
         python('statement', 'b2s/verify_f1_sierra')
         python('pool', 'b2s/verify_f1_pool', '--storage', required=refinement)
@@ -89,6 +90,7 @@ def run_profile(work, profile, prefix, args, logs, report):
         python('release', 'b2s/verify_f1_release', '--full',
                required=(*suite, *refinement, 'Four native proofs verified'))
     record['refinement'] = dict(route_operands=15, storage_effects=True, payout_retry=True,
+                                lifetime_claims=True, out_of_order_grants=True,
                                 storage_snapshots={'nodes': 10, 'frontier': 10})
     python('vectors', 'b2s/check_f1', '--jobs', str(args.jobs),
            required=('F1: 53 accepted, 79 rejected, 0 mismatches',))
@@ -108,8 +110,11 @@ def run_profile(work, profile, prefix, args, logs, report):
         results = python(name, 'b2s/check_f1_histories', '--jobs', str(args.jobs),
                          '--histories', str(count), '--start', str(start), '--hops', str(hops))
         record[name] = json.loads(results.splitlines()[-1])
-    gates = python('gates', 'b2s/check_gate_histories', '--histories', '64' if args.full else '4')
+    histories = 64 if args.full else 4
+    gates = python('gates', 'b2s/check_gate_histories', '--histories', str(histories), '--steps', '32',
+                   required=(f'Lean matched {histories*32} gate actions',))
     record['gates'] = json.loads(gates.splitlines()[-1])
+    record['gates']['lean_actions'] = histories*32
 
 
 def main():

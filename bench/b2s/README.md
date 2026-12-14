@@ -22,6 +22,11 @@ trace the pinned adapter in [`f1_route.py`](f1_route.py), check selected
 tree writes in [`f1_effects.py`](f1_effects.py) and compare pool slots with
 Lean in [`f1_storage.py`](f1_storage.py). Both note storage modes run in
 temporary copies of the test suite.
+The [lifetime replay](../../docs/reviews/f1-lifetime.md) uses grants out of
+order and checks release of admission capacity, conversion and per-holder
+balances. Only the public fields are compared with contract storage.
+[`check_gate_histories.py`](check_gate_histories.py) passes actions to
+Lean and Cairo and checks both against an independent receipt history.
 The [two-profile check](../../docs/reviews/f1-qualification.md) runs
 [`qualify_f1.py`](qualify_f1.py) in disposable copies. It checks the original
 classes and the Sepolia build, then replays payment and gate histories.

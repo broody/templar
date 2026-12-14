@@ -159,10 +159,10 @@ certify every entry point, event, compiler pass, CASM instruction or external
 contract. The replay samples physical storage and cannot establish general
 VM semantics.
 
-The next verification priority is independent translation of the selected
-Sierra operations into a checked execution model, including physical map
-addresses. PROOF2 anchoring and verifier semantics need version-specific
-evidence before relying on the full chain of implications.
+The [lifetime follow-up](f1-lifetime.md) takes Starknet execution and native
+proof verification as trusted. It derives grant authority, serial assignment
+and review finality in the application model. Connecting Templar's actual
+entry points and storage keys to that model remains open.
 
 ## Reproduce
 

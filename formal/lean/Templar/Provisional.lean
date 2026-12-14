@@ -153,6 +153,19 @@ theorem total_from_labels {xs ys} (eq : ∀ k, qty k xs = qty k ys) :
       ← recombine ks ys nd (fun x hx => covered (List.mem_append_right _ hx))]
   simp [eq]
 
+theorem principal_le_of_qty {xs ys} (le : ∀ k, qty k xs ≤ qty k ys) :
+    principal xs ≤ principal ys := by
+  let ks := keys (xs ++ ys)
+  have nd : ks.Nodup := unique _
+  rw [← recombine ks xs nd (fun x hx => covered (List.mem_append_left _ hx)),
+      ← recombine ks ys nd (fun x hx => covered (List.mem_append_right _ hx))]
+  suffices ∀ labels : List Label,
+      (labels.map (fun k => qty k xs)).sum ≤ (labels.map (fun k => qty k ys)).sum from this ks
+  intro labels
+  induction labels with
+  | nil => exact Nat.le_refl _
+  | cons k ks ih => simpa only [List.map_cons, List.sum_cons] using Nat.add_le_add (le k) ih
+
 structure Spend where
   owner : Nat
   inputs : List Lot
@@ -199,7 +212,7 @@ def retired (r : Snapshot) (xs : List Lot) := xs.filter (fun x => r.kind x.label
 
 theorem qty_append (k xs ys) : qty k (xs ++ ys) = qty k xs + qty k ys := by simp [qty]
 
-private theorem qty_retired (r : Snapshot) (k : Label) (xs : List Lot) :
+theorem qty_retired (r : Snapshot) (k : Label) (xs : List Lot) :
     qty k (retired r xs) = if r.kind k = .retire then qty k xs else 0 := by
   induction xs with
   | nil => simp [qty, retired]

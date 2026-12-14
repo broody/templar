@@ -22,10 +22,11 @@ compiler profiles, recovery after restarts, admission bursts and reviewer outage
 
 ### Next milestones
 
-1. **Validate the compiled execution independently.** Follow the
-   [F1 storage and routing proofs](docs/reviews/f1-storage-routing.md) with
-   independent checks of Sierra translation, physical storage addresses
-   and the PROOF2 handoff to the pinned OS.
+1. **Connect Pool V4 entry points to the [F1 lifetime proof](docs/reviews/f1-lifetime.md).**
+   Trust Starknet execution and native proof verification. Trace Templar's
+   request fields, role and configuration reads, grant keys, review serials
+   and origin writes through Cairo. Check that the actual calls implement
+   the modeled transitions, including rejection and token failure.
 2. **Measure in Outis.** Start with the browser worker, then Android. Run
    the same F1 and STRK20 fixtures with matched settings. Track peak memory,
    failures and the time spent in each phase of a send. Keep the pinned F1
@@ -305,9 +306,18 @@ before SDK integration. Live wallet tests require both.
   tree updates, root stamps and spent bits refine the settlement model.
   Recover the routed witness from attested facts under the [listed assumptions](docs/reviews/f1-storage-routing.md).
   Compare selected instructions and replay raw storage in both modes.
-- [ ] **Close the execution assumptions.** Independently validate Sierra translation
-  and storage addressing, connect PROOF2 verification and chain anchoring to
-  the OS premises, and verify the token and rollback boundary.
+- [x] **Unify F1 lifetime accounting in Lean.** Prove live claims equal reserves,
+  trace labeled value to its unique deposit and preserve restricted balances
+  across interleaved calls. Distinguish release of capacity from conversion
+  to final funds. Replay both events in the [mixed fixture](docs/reviews/f1-lifetime.md).
+- [x] **Model the F1 authorization and review lifecycle.** Derive screener
+  issuance and required endorsements, one-time serial use, stable origins,
+  terminal decisions and exact release in the model. Compare generated
+  admission histories across Lean, Python and Cairo.
+- [ ] **Verify F1 entry point correspondence.** Connect the configured Cairo
+  calls, request and review keys, checked arithmetic, token calls and event
+  fields to the lifetime transitions. Check the deployment's token, role
+  separation, statement and adapter pins against the approved configuration.
 - [ ] **Evaluate F1 before adoption.** Calibrate outage scenarios and repeat the
   [Sepolia exercise](docs/reviews/f1-sepolia.md) in the wallet SDK. Specify appeal rights,
   admission capacity for flagged amounts and a tree exhaustion plan.

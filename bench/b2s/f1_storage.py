@@ -24,13 +24,15 @@ def snapshots(public, block, expiry):
     fields = []
     plans = vec.scenarios(fields, expiry=expiry)
     require(words[28:] == fields, 'unexpected public F1 replay')
-    leaves = []
+    owners = [int.from_bytes(vec.account(seed).receiver, 'little') for seed in (1, 2, 3)]
+    deposits = []
     for i, n in enumerate((350, 250)):
         val = vec.Value(n, (vec.Lot(n, i, vec.CUTOFF),))
         inner = felts_to_digest(fields[12*i:12*i+2])
         cm = val.commitment(vec.CHAIN, vec.POOL, vec.TOKEN, inner)
-        leaves.append(int.from_bytes(cm, 'little'))
-    rows = [[vec.CHAIN, statement, cls, words[0], block, *leaves]]
+        delivery = vec.notes.delivery_digest(fields[12*i+2:12*i+12])
+        deposits.extend((int.from_bytes(inner, 'little'), delivery, int.from_bytes(cm, 'little')))
+    rows = [[vec.CHAIN, statement, cls, words[0], block, *owners, *deposits]]
     for i, plan in enumerate(plans.values()):
         rows += [words[i*7:i*7+7], plan.private_words]
     request = ''.join(' '.join(map(str, row)) + '\n' for row in [vec.poseidon._ARK, *rows, *rows])
@@ -63,6 +65,10 @@ def insert_checks(src):
             prefix = ('if spend.withdrawal.amount > 0 {\n'
                       '    check_reverted_payout(e, live, spend, ref expected);\n}\n')
         test = test.replace(marker, prefix + marker + '\n' + read + '\ncheck_snapshot(e, live, ref expected);')
+    # Keep the native payload and note order. Only grant issuance order changes.
+    test = test.replace(points[1], '''let (ra, rb) = prepare_grants(e, data);
+    let a = consume_grant(e, ra, ref data);''')
+    test = test.replace(points[2], 'let b = consume_grant(e, rb, ref data);')
     return test.replace('assert!(data.is_empty());', 'assert!(data.is_empty()); assert!(expected.is_empty());')
 
 
@@ -85,6 +91,7 @@ def compare(work, block, expiry):
     require(proc.returncode == 0 and 'Tests: 2 passed, 0 failed' in proc.stdout,
             'Cairo storage comparison failed')
     print('Checked 10 Lean snapshots in each of 2 storage modes including rollback', flush=True)
+    print('Checked grant order, lifetime claims, release and retirement in both modes', flush=True)
 
 
 def legacy():

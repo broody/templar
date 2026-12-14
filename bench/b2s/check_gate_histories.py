@@ -1,4 +1,4 @@
-"""Generate reproducible admission histories and replay them on the PoolV4 contract.
+"""Replay the same admission histories in the F1 Lean model and on PoolV4.
 
 The oracle sums the original receipts with overlapping time intervals.
 It shares no ring buffers or state update code with the Cairo implementation.
@@ -16,6 +16,7 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+LEAN = HERE.parents[1] / 'formal/lean'
 sys.path.insert(0, str(HERE.parent / 'wallet-formats'))
 from reference.encoding import digest_to_felts
 from reference.provisional import Decisions, Status
@@ -29,6 +30,7 @@ class Oracle:
         self.now, self.mode, self.version, self.serial = START, NORMAL, 1, 0
         self.charges = []
         self.pending = {}
+        self.reviews = {}
         self.book = Decisions()
         self.latch = False
         self.flagged = 0
@@ -57,6 +59,8 @@ class Oracle:
             self.book.record(origin, Status.SEALED if kind == 'seal' else Status.FLAGGED)
             if kind == 'flag':
                 self.flagged += principal
+            else:
+                self.reviews[serial] = (origin, 0, 0)
         else:
             amount = value
             hour, day, remaining, latch, mode, _ = self.usage()
@@ -74,13 +78,15 @@ class Oracle:
                 error = 'GATE_ENDORSEMENT'
             else:
                 self.pending[serial] = (len(self.charges), amount, self.now + 3600)
+                self.reviews[serial] = self.pending[serial]
                 self.charges.append((self.now, amount))
                 self.latch = strict
         self.counts[error or kind] += 1
         held = sum(n for _, n in self.charges)
+        origin, charge, deadline = self.reviews.get(serial, (0, 0, 0))
         return (self.now, ('deposit', 'mode', 'flag', 'seal').index(kind), serial, who, amount,
                 enhanced, int.from_bytes(error.encode(), 'big'), *self.usage(), held,
-                len(self.charges), *digest_to_felts(self.book.root))
+                len(self.charges), *digest_to_felts(self.book.root), charge, deadline, origin)
 
 
 def trace(seed, steps):
@@ -114,6 +120,29 @@ def trace(seed, steps):
     return rows, g.counts
 
 
+def check_lean(histories):
+    """Only action parameters go to the Lean executable. Check every response."""
+    tags = ('', 'GATE_PAUSED', 'GATE_FLOW_CAP', 'GATE_OPEN_CAP', 'GATE_ENDORSEMENT')
+    codes = {int.from_bytes(name.encode(), 'big'): i for i, name in enumerate(tags)}
+    frames, expected = [], []
+    for seed, rows in histories:
+        for index, row in enumerate(rows):
+            now, action, serial, who, amount, enhanced, error, *state = row
+            arg = (amount, state[4], serial, serial)[action]
+            frames.append((int(index == 0), now, action, arg, who, int(enhanced)))
+            expected.append((seed, index, [serial, codes[error], *map(int, state)]))
+    data = ''.join(' '.join(map(str, frame)) + '\n' for frame in frames)
+    lake = shutil.which('lake') or Path.home() / '.elan/bin/lake'
+    subprocess.run([lake, 'build', 'F1GateCheck'], cwd=LEAN, check=True)
+    output = subprocess.check_output([LEAN / '.lake/build/bin/F1GateCheck'], cwd=LEAN,
+                                     text=True, input=data).splitlines()
+    for (seed, index, want), line in zip(expected, output, strict=True):
+        got = list(map(int, line.split()))
+        if got != want:
+            raise ValueError(f'Lean gate mismatch at seed {seed}, step {index}: {got} != {want}')
+    print(f'Lean matched {len(expected)} gate actions', flush=True)
+
+
 def run(start, count, steps):
     with tempfile.TemporaryDirectory(prefix='templar-gate-') as temp:
         work = Path(temp)
@@ -124,13 +153,16 @@ def run(start, count, steps):
         tests = pool / 'src/tests/test_pool_v4'
         harness = (HERE / 'gate_history.cairo').read_text()
         totals = Counter()
+        histories = []
         for seed in range(start, start + count):
             rows, counts = trace(seed, steps)
+            histories.append((seed, rows))
             totals.update(counts)
             name = f'gate_history_{seed}'
             path = tests / (name + '.txt')
             path.write_text(''.join(f'{int(word)}\n' for row in rows for word in row))
             harness += f'\n#[test]\nfn {name}() {{ run_history("{path.relative_to(pool)}"); }}\n'
+        check_lean(histories)
         with (tests / 'spigot.cairo').open('a') as source:
             source.write('\n' + harness)
         result = subprocess.run(['snforge', 'test', 'gate_history_'], cwd=pool, text=True,

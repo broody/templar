@@ -198,14 +198,18 @@ results](docs/reviews/f1-payment-benchmark.md) and [earlier R0 measurements](ben
 - The [F1 storage and routing proofs](docs/reviews/f1-storage-routing.md)
   connect the pinned adapter's checks to the statement witness and show how
   both tree storage modes preserve settlement state. The result assumes
-  genuine proof facts, correct execution and local hash binding. Independent
-  validation of the Sierra translation remains open.
+  genuine proof facts, correct execution and local hash binding.
+- The [F1 lifetime proof](docs/reviews/f1-lifetime.md) links deposit grants,
+  reviews, live notes and withdrawals in one Lean model. It proves that live
+  claims equal the reserve and that a flag preserves each holder's share.
+  Approval releases deposit capacity once. A later spend converts approved
+  value. Full correspondence with the Cairo entry points remains open.
 - The [wallet reference](bench/wallet-formats/README.md) covers key derivation,
   contacts, encrypted delivery and recovery. The [V4 contracts](docs/pool-v4-spec.md)
   implement registration, contact records, 310-byte notes and history accumulators.
-- [Next milestones](TODO.md#next-milestones) include independently authenticated
-  wallet recovery, checking the Sierra translation, calibrating review capacity
-  and measuring payments in Outis on browsers and Android.
+- [Next milestones](TODO.md#next-milestones) include checking how Pool V4
+  uses grants and review records, authenticating wallet recovery, calibrating
+  review capacity and measuring payments in Outis on browsers and Android.
 
 ## Repository map
 
