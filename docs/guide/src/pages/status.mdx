@@ -6,12 +6,13 @@ description: What Templar has demonstrated, measured resources, and the remainin
 
 # Implementation status
 
-<div className="guide-eyebrow">V4 update / 13 December 2026</div>
+<div className="guide-eyebrow">V4 update / 14 December 2026</div>
 
-Pool V4 is a local prototype. It implements ordinary payments (R0), policy
+Pool V4 is a prototype. It implements ordinary payments (R0), policy
 settlement (P1), registration, contact records and two [deposit review pilots](/architecture/privacy#deposit-review).
 The F1 pilot allows provisional payments with limited retroactive exclusion.
-V4 has no production wallet, live deployment or external audit. Use test assets only.
+F1 has run on Starknet Sepolia. V4 has no production wallet, mainnet
+deployment or external audit. Use test assets only.
 
 ## Payment proofs
 
@@ -46,17 +47,19 @@ phone memory use or wallet send latency.
   6.02M L2 execution gas. The fixtures use different pool histories.
   These measurements exclude network fees, data availability and native
   proof verification.
-- **Proofs.** Four synthetic F1 spends produced verified native proofs.
-  Foundry replayed the public outputs using simulated proof facts. Live
-  routing through Starknet remains untested.
+- **Proofs.** Four synthetic F1 proofs verified on each compiler profile.
+  Foundry replayed the public outputs using simulated proof facts. A separate
+  Sepolia exercise settled four spends through the pinned adapter.
 - **Lean.** Cairo and Lean agreed on 132 witnesses, including 79 rejections.
-  The formal results cover selected compiled statement checks and modeled
-  settlement. They rely on the translation, local hash binding, authenticated
-  snapshots and the routing assumptions. Concrete storage updates and the
-  OS handoff remain open.
+  The formal results cover selected compiled statement checks, the singleton
+  F1 adapter and logical updates to both note storage modes and the decision
+  tree. They assume genuine OS facts, pinned code semantics, local hash binding
+  and correct translation and storage addressing. The storage replay also
+  checks a failed payout and a successful retry against Lean.
 - **Wallet.** The reference tests cover encrypted delivery and recipient
-  policy. The next integration exercise includes a split payment, a flag,
-  a partial withdrawal and recovery from chain history on a fresh device.
+  policy. The Sepolia exercise recovered three test wallets from their seeds
+  and chain history. Independently authenticated recovery in the wallet SDK
+  remains open.
 
 ## Earlier M31 deployments
 

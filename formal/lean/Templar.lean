@@ -12,3 +12,4 @@ import Templar.F1Equivalence
 import Templar.F1WireEquivalence
 import Templar.F1Projection
 import Templar.F1Settlement
+import Templar.F1Routing

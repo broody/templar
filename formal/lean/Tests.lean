@@ -640,3 +640,23 @@ example : freshPair [] { pub with nf1 := 0 } = false := by decide
 example : freshPair [5] { pub with nf0 := 5 + 2^128 } = true := by decide
 
 end Templar.F1.SettlementTests
+
+namespace Templar.F1.RouteTests
+open R0.OS
+
+private def pin : Pin := ⟨⟨9, 10, message⟩, ⟨1, 2, 3, 4⟩, 10⟩
+private def adapter : Adapter := ⟨[pin], 6, 6, 7, 100, fun _ => 10⟩
+private def facts (base : Nat) :=
+  [1, 2, 3, 4, base, 0, 0, 1, [9, 0, 5, 10, message, 7, 6, 42].sum]
+private def check := Sierra.Route.check List.sum adapter pin
+
+-- Toy digest to exercise the outer shape and inclusive age bound.
+example : check [] [7, 6, 42] (facts 90) = true := by decide
+example : check [] [7, 6, 42] (facts 89) = false := by decide
+example : check [] [7, 6, 42] (facts 100) = false := by decide
+example : check [] [7, 6, 43] (facts 90) = false := by decide
+example : check [1] [7, 6, 42] (facts 90) = false := by decide
+example : check [] [7, 6, 42] (facts 90 ++ [0]) = false := by decide
+example : (Storage.Store.install false 91).last = 91 := by decide
+
+end Templar.F1.RouteTests

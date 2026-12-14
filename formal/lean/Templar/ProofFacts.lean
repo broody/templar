@@ -50,6 +50,20 @@ def verify (hash : List Nat → Nat) (a : Adapter) :
     else none
   | _, _, _ => none
 
+theorem singleton_iff {a : Adapter} {r : Pin} (one : a.routes = [r])
+    (hash chain pool binding v variant program output base blockHash config digest) :
+    (verify hash a [] [chain,pool,binding]
+      [v,variant,program,output,base,blockHash,config,1,digest]).isSome = true ↔
+    (a.caller = a.pool ∧ chain = a.chain ∧ pool = a.pool) ∧
+    (r.header = ⟨v, variant, program, output⟩ ∧
+     hash [r.statement,0,5,r.statementClass,r.accountTag,chain,pool,binding] = digest) ∧
+    (a.liveClass r.statement = r.statementClass ∧ base < 2^64 ∧
+     base < a.currentBlock.val ∧ a.currentBlock.val - base ≤ r.maxAge.val) := by
+  simp only [verify, one, List.find?_cons, List.find?_nil, matchRoute, expected]
+  split
+  · split <;> simp_all [landable] <;> grind
+  · simp_all
+
 structure Emission where
   frame : Frame
   message : Message
@@ -81,11 +95,15 @@ structure Match (s : Suite) (a : Adapter) (p : Fields Halves) (r : Pin) (t : Run
   recent : t.baseBlock < a.currentBlock.val ∧ a.currentBlock.val - t.baseBlock ≤ r.maxAge.val
   digest : s.poseidon e.words = s.poseidon (r.toRoute.expectedWords (s.context p.chain p.pool) p)
 
-/-- Acceptance identifies the single actual emission in an output with this
-serialization. No class identity or decoded witness is needed for this result. -/
-theorem match_of_verified_output {s : Suite} {a p r t proof}
-    (ok : verify s.poseidon a proof [p.chain, p.pool, s.poseidon p.poolWords]
-      (Run.factWords t s.poseidon) = some r) : ∃ e, Match s a p r t e := by
+/-- Common adapter projection. No particular application, inner binding
+    preimage, or compiler profile is assumed at this boundary. -/
+theorem match_emission {hash a chain pool binding r t proof}
+    (ok : verify hash a proof [chain, pool, binding] (Run.factWords t hash) = some r) :
+    ∃ e, t.emissions = [e] ∧ r ∈ a.routes ∧ r.header = t.header ∧
+      (a.caller = a.pool ∧ chain = a.chain ∧ pool = a.pool) ∧
+      a.liveClass r.statement = r.statementClass ∧
+      (t.baseBlock < a.currentBlock.val ∧ a.currentBlock.val - t.baseBlock ≤ r.maxAge.val) ∧
+      hash e.words = hash [r.statement, 0, 5, r.statementClass, r.accountTag, chain, pool, binding] := by
   cases proof with
   | cons => simp [verify] at ok
   | nil =>
@@ -99,17 +117,24 @@ theorem match_of_verified_output {s : Suite} {a p r t proof}
           List.map_nil, List.cons_append, List.nil_append, verify] at ok
         split at ok
         next ctx =>
-          cases found : a.routes.find? (matchRoute s.poseidon t.header p.chain p.pool
-              (s.poseidon p.poolWords) (s.poseidon e.words)) with
+          cases found : a.routes.find? (matchRoute hash t.header chain pool binding (hash e.words)) with
           | none => simp [found] at ok
           | some selected =>
             simp [found] at ok
             obtain ⟨canLand, rfl⟩ := ok
             have hm := List.find?_some found
             simp only [matchRoute, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hm
-            exact ⟨e, hs, List.mem_of_find?_eq_some found, hm.1, ctx,
+            exact ⟨e, rfl, List.mem_of_find?_eq_some found, hm.1, ctx,
               canLand.1, canLand.2.2, hm.2.symm⟩
         · contradiction
+
+/-- Acceptance identifies the single actual emission in an output with this
+serialization. No class identity or decoded witness is needed for this result. -/
+theorem match_of_verified_output {s : Suite} {a p r t proof}
+    (ok : verify s.poseidon a proof [p.chain, p.pool, s.poseidon p.poolWords]
+      (Run.factWords t s.poseidon) = some r) : ∃ e, Match s a p r t e := by
+  obtain ⟨e, only, active, header, ctx, live, age, digest⟩ := match_emission ok
+  exact ⟨e, only, active, header, ctx, live, age, digest⟩
 
 /-- Two independent obligations about genuine executions. The first is historical
 code provenance for the emitting frame at this address. The second is the source

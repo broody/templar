@@ -214,7 +214,7 @@ and [opening checks](f1-native.md#opening-checks)
 to the model. The [pool check](f1-native.md#pool-settlement) connects
 the public settlement guards to the same spend. Run
 `python3 -I -B bench/b2s/verify_f1_sierra.py` and
-`python3 -I -B bench/b2s/verify_f1_pool.py`
+`python3 -I -B bench/b2s/verify_f1_pool.py --storage`
 after [building the fixture tool](f1-native.md#reproduce).
 The [two-profile procedure](reviews/f1-qualification.md#reproduce) also checks
 the Sierra 1.10 deployment build and exercises longer payment histories.
@@ -230,12 +230,14 @@ the Sierra 1.10 deployment build and exercises longer payment histories.
 | `Slots.openings_eq`, `note_membership` | The compiled opening guards agree with Lean. Given a known note snapshot and local path binding, each real input commitment occurs at its claimed position. |
 | `Slots.decision_current`, `frame_valid`, `evaluate_eq`, `output_eq` | Under the current-root gate and local path binding, the extracted checks agree with Lean on rejection, public data, binding and message digest. |
 | `Settlement.refines`, `Settled.retained`, `Settled.exit_bound` | A successful modeled settlement with a sound routed execution and local binding yields an accepted spend at the current registry, with timing, owner retention and withdrawal bounds. |
+| `Storage.publish_refines`, `review_refines`, `transaction_refines` | The two note storage modes, root stamps, decision paths, spent bits and modeled rollback preserve the corresponding settlement state under the storage assumptions. |
+| `Routing.adapter_eq`, `recover`, `settle_from_facts` | The singleton adapter checks and attested facts identify a matching statement witness. On successful settlement the updated store represents a valid next state. |
 | `Settlement.trace_valid`, `no_replay`, `Settled.no_position_replay` | The modeled history preserves note prefixes, custody accounting and digest uniqueness. Position uniqueness also needs binding of the nullifier key. |
 | `held_owner`, `frozen_across_spends`, `carry_only` | A retained amount stays with its owner. A flagged label's per-owner balance survives repeated modeled spends and reordering. |
 | `invoice_split`, `invoice_final_only` | One limit covers both parts of a split invoice. A zero limit requires every positive lot to be sealed. |
 
-The [remaining assumptions](f1-native.md#pool-settlement) include trusted
-Sierra translation, sound proof routing, faithful storage snapshots, correct
-review lookup, local hash binding, atomic execution and exact token payments.
+The [remaining assumptions](reviews/f1-storage-routing.md) include correct
+Sierra translation, authenticated OS facts, pinned class semantics, storage
+addressing, review lookup, local hash binding, rollback and exact token payments.
 The proof does not cover the full wallet, verifier, token or custody system.
 The ordinary R0 refinement is separate. This pilot has no production deployment or audit.

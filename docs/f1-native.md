@@ -276,24 +276,33 @@ the successful Lean run and an accepted spend at the current registry.
   additionally require that the two openings of the same commitment at
   that position bind the same nullifier key.
 
-**Trust boundary.** This is a one-way result for selected compiled checks
-and an ideal state transition. `Routed` assumes that a positive verdict
-identifies an actual pinned execution with the same binding. The proof does
-not certify the native verifier, OS handoff, VM or Sierra translator. The
-model assumes typed syscall data, stable storage, correct map addressing,
-ideal note and decision trees, authorized reviews with correct serial lookup,
-atomic rollback and exact token transfers. The extractor treats output parsing
-and delivery hashing in function 261, Poseidon internals in 127 and span
-copying in 114 as trusted helpers. It checks the arguments to append and payout
-without proving their implementations. Actual tree storage and token custody
-remain separate obligations.
+The [storage and routing follow-up](reviews/f1-storage-routing.md) discharges
+two premises of this theorem under narrower assumptions. Lean proves that
+the full node map and frontier updates represent the same ordered note
+history. Decision path writes represent the updated registry. For an installed
+singleton F1 route, [`Routing.settle_from_facts`](../formal/lean/Templar/F1Routing.lean)
+derives `Routed` from attested transaction facts, the adapter checks and
+the pinned class semantics. It returns the matching 457-word witness, the
+settlement result and the invariant for the committed store.
+
+**Trust boundary.** This one-way result assumes correct extraction, typed
+syscalls, storage layout and map addressing, successful checked arithmetic,
+local hash binding, historical code identity and genuine OS execution.
+The native verifier, chain anchoring and PROOF2 handoff remain external.
+The model assumes authorized review and serial lookup, atomic rollback
+and exact token transfers. The extractor trusts output parsing and delivery
+hashing in function 261, Poseidon internals in 127 and span copying in 114.
+The compiled storage traces check selected operands against the logical
+updates. The mapping from those traces to Lean still needs independent validation.
 
 The [Foundry tests](../bench/b2s/pool/src/tests/test_pool_v4/provisional.cairo)
 execute the statement and pool with simulated proof facts. They cover the last
 eligible block for a historical note root, independent timestamp and block
 limits, stale transfers versus zero-root carry, rollback on a reused second
 nullifier and rollback after a rejected payout. Both rollback tests retry
-successfully with corrected inputs.
+successfully with corrected inputs. The additional storage replay forces the
+token transfer to return false, compares the reverted state with Lean and
+retries the identical spend in both tree modes.
 
 ## Reproduce
 
@@ -319,8 +328,9 @@ To check the compiled equations, build the fixture tool and run both extractors.
 By default, `verify_f1_sierra.py` compares the four generated statement files
 byte for byte and builds the equivalence proofs. Its 67 checks cover 10
 accounting, 16 wire, 19 slot and 22 opening operands. `verify_f1_pool.py`
-checks the separate PoolV4 pin, runs 26 additional checks, compares the
-generated pool equations byte for byte and builds the settlement theorem.
+checks the PoolV4 and RoutingAdapter pins, runs 26 pool and 15 route checks,
+compares the generated pool and adapter equations byte for byte, checks the
+logical write traces and builds the settlement and routing proofs.
 Each in-memory substitution must change an equation or trigger a specific
 rejection.
 
@@ -335,7 +345,7 @@ nullifiers that differ in just one half.
 CARGO_TARGET_DIR="$PWD/target/m31-small-path/state-fixture-target" \
   cargo +1.95 build --release --locked --manifest-path bench/m31-small-path/state-fixture/Cargo.toml
 python3 -I -B bench/b2s/verify_f1_sierra.py
-python3 -I -B bench/b2s/verify_f1_pool.py
+python3 -I -B bench/b2s/verify_f1_pool.py --storage
 ```
 
 For a fresh verifier build, set `OUTIS_PROVING` to a local checkout of

@@ -11,3 +11,6 @@ name = "Tests"
 
 [[lean_exe]]
 name = "F1Check"
+
+[[lean_exe]]
+name = "F1Replay"

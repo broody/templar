@@ -1,7 +1,7 @@
 """Reproduce the two offline F1 compiler profiles without sharing build output.
 
-Use --full for the extended histories. Each profile is copied from the current
-working sources into an empty directory. Logs survive failures in target/f1.
+Use --full for the extended histories. Each profile receives a private copy
+of one source snapshot. Logs survive failures in target/f1.
 See docs/reviews/f1-qualification.md for prerequisites and evidence boundaries.
 """
 import argparse
@@ -53,7 +53,6 @@ def environment(work, profile, prefix):
 
 
 def run_profile(work, profile, prefix, args, logs, report):
-    copy_sources(work)
     env, versions = environment(work, profile, prefix)
     record = report[profile] = dict(tools=versions, passed=[])
     folder = logs / profile
@@ -66,8 +65,9 @@ def run_profile(work, profile, prefix, args, logs, report):
             proc = subprocess.run(command, cwd=work / cwd, env=env, stdout=stream,
                                   stderr=subprocess.STDOUT)
         output = path.read_text()
-        if proc.returncode or any(msg not in output for msg in required):
-            raise RuntimeError(f'{path} failed\n{output[-1100:]}')
+        missing = [msg for msg in required if msg not in output]
+        if proc.returncode or missing:
+            raise RuntimeError(f'{path} exited {proc.returncode}, missing {missing!r}\n{output[-1100:]}')
         record['passed'].append(name)
         return output
 
@@ -75,16 +75,21 @@ def run_profile(work, profile, prefix, args, logs, report):
         return run(name, [*PY, 'bench/' + path + '.py', *params], required=required)
 
     suite = ('Tests: 311 passed, 0 failed, 0 ignored, 0 filtered out',)
+    refinement = ('F1SierraRoute.lean equations and 15 route operand checks passed',
+                  'Checked note rounds, root stamps, decision leaf and path writes',
+                  'Checked 10 Lean snapshots in each of 2 storage modes including rollback')
     if profile == '1.8':
         python('statement', 'b2s/verify_f1_sierra')
-        python('pool', 'b2s/verify_f1_pool')
+        python('pool', 'b2s/verify_f1_pool', '--storage', required=refinement)
         python('proofs', 'b2s/prove_f1', '--verify', 'bench/b2s/results/f1-native')
         run('pool-tests', ['snforge', 'test'], 'bench/b2s/pool', suite)
         run('lean-build', ['lake', 'build'], 'formal/lean')
         run('lean-tests', ['lake', 'test'], 'formal/lean')
     else:
         python('release', 'b2s/verify_f1_release', '--full',
-               required=(*suite, 'Four native proofs verified'))
+               required=(*suite, *refinement, 'Four native proofs verified'))
+    record['refinement'] = dict(route_operands=15, storage_effects=True, payout_retry=True,
+                                storage_snapshots={'nodes': 10, 'frontier': 10})
     python('vectors', 'b2s/check_f1', '--jobs', str(args.jobs),
            required=('F1: 53 accepted, 79 rejected, 0 mismatches',))
     if profile == '1.8':
@@ -122,9 +127,15 @@ def main():
     print('Logs', logs, flush=True)
     report = dict(full=args.full, complete=False)
     try:
-        for profile, prefix in [('1.8', args.legacy_path), ('1.10', args.modern_path)]:
-            with tempfile.TemporaryDirectory(prefix='templar-qualification-') as tmp:
-                run_profile(Path(tmp), profile, prefix, args, logs, report)
+        with tempfile.TemporaryDirectory(prefix='templar-snapshot-') as tmp:
+            snapshot = Path(tmp)
+            copy_sources(snapshot)
+            for profile, prefix in [('1.8', args.legacy_path), ('1.10', args.modern_path)]:
+                with tempfile.TemporaryDirectory(prefix='templar-qualification-') as private:
+                    work = Path(private) / 'templar'
+                    # The two pinned Rust tools are shared through symlinks.
+                    shutil.copytree(snapshot, work, symlinks=True)
+                    run_profile(work, profile, prefix, args, logs, report)
         report['complete'] = True
     finally:
         (logs / 'report.json').write_text(json.dumps(report, indent=2) + '\n')

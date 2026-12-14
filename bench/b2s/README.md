@@ -17,6 +17,11 @@ for the [compiled accounting loops](../../docs/f1-native.md#compiled-accounting-
 and [opening checks](../../docs/f1-native.md#opening-checks).
 The [settlement check](../../docs/f1-native.md#pool-settlement) uses a separate
 PoolV4 class pin for the root, clock, public binding and nullifier checks.
+The [storage and routing checks](../../docs/reviews/f1-storage-routing.md)
+trace the pinned adapter in [`f1_route.py`](f1_route.py), check selected
+tree writes in [`f1_effects.py`](f1_effects.py) and compare pool slots with
+Lean in [`f1_storage.py`](f1_storage.py). Both note storage modes run in
+temporary copies of the test suite.
 The [two-profile check](../../docs/reviews/f1-qualification.md) runs
 [`qualify_f1.py`](qualify_f1.py) in disposable copies. It checks the original
 classes and the Sepolia build, then replays payment and gate histories.

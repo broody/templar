@@ -22,9 +22,10 @@ compiler profiles, recovery after restarts, admission bursts and reviewer outage
 
 ### Next milestones
 
-1. **Extend the Lean checks.** Connect actual tree updates and replacement
-   timestamps to modeled snapshots. Check routing and the OS handoff, and
-   independently validate the Sierra translation.
+1. **Validate the compiled execution independently.** Follow the
+   [F1 storage and routing proofs](docs/reviews/f1-storage-routing.md) with
+   independent checks of Sierra translation, physical storage addresses
+   and the PROOF2 handoff to the pinned OS.
 2. **Measure in Outis.** Start with the browser worker, then Android. Run
    the same F1 and STRK20 fixtures with matched settings. Track peak memory,
    failures and the time spent in each phase of a send. Keep the pinned F1
@@ -300,9 +301,13 @@ before SDK integration. Live wallet tests require both.
 - [x] **Exercise F1 histories.** Compare payment chains with Lean, test gate usage
   across funders, restore synthetic wallets across restarts and branch changes,
   and prove the [outage admission bound](formal/lean/Templar/ReviewCapacity.lean).
-- [ ] **Verify F1 storage and routing.** Connect the actual note frontier, replacement map
-  and decision tree writes to the ideal snapshots. Check the pinned adapter and OS handoff
-  against the routed execution premise. Independently check the Sierra translation.
+- [x] **Verify F1 logical storage and routing.** Prove the note and decision
+  tree updates, root stamps and spent bits refine the settlement model.
+  Recover the routed witness from attested facts under the [listed assumptions](docs/reviews/f1-storage-routing.md).
+  Compare selected instructions and replay raw storage in both modes.
+- [ ] **Close the execution assumptions.** Independently validate Sierra translation
+  and storage addressing, connect PROOF2 verification and chain anchoring to
+  the OS premises, and verify the token and rollback boundary.
 - [ ] **Evaluate F1 before adoption.** Calibrate outage scenarios and repeat the
   [Sepolia exercise](docs/reviews/f1-sepolia.md) in the wallet SDK. Specify appeal rights,
   admission capacity for flagged amounts and a tree exhaustion plan.

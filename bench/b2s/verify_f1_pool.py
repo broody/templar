@@ -18,6 +18,9 @@ from f1_sierra import check_operands, integer, require, sites
 from f1_slots import cond, wrap
 from f1_wire import Flow, Wire, UNKNOWN as U, join, target
 from verify_f1_sierra import FIXTURE, LEAN
+import f1_effects
+import f1_route
+import f1_storage
 
 CLASS = HERE / "pool/target/dev/templar_b2s_pool_PoolV4.contract_class.json"
 PIN = "384997a9762d57b160e6392905f6099d2641fa3ff3cb2dc05107621b2038a0b7"
@@ -354,6 +357,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", type=Path, default=FIXTURE)
     parser.add_argument("--write", action="store_true", help="regenerate the pinned Lean file")
+    parser.add_argument("--storage", action="store_true", help="run both storage replays in a temporary copy")
     args = parser.parse_args()
     subprocess.run(["scarb", "build"], cwd=HERE / "pool", check=True)
     require(hashlib.sha256(CLASS.read_bytes()).hexdigest() == PIN, "unexpected PoolV4 class")
@@ -363,12 +367,24 @@ def main():
         program = json.loads(path.read_text())
         expected = generate(program)
         sensitivity(program, expected)
+        f1_effects.verify(program, CURRENT, SUPERSEDED)
+        adapter = CLASS.with_name("templar_b2s_pool_RoutingAdapter.contract_class.json")
+        require(hashlib.sha256(adapter.read_bytes()).hexdigest() == f1_route.LEGACY,
+                "unexpected RoutingAdapter class")
+        route_path = Path(temp) / "adapter.json"
+        subprocess.run([args.fixture, "decode", adapter, route_path], check=True)
+        route = json.loads(route_path.read_text())
+        if args.write:
+            f1_route.GENERATED.write_text(f1_route.generate(route))
+        f1_route.verify(route)
     if args.write:
         GENERATED.write_bytes(expected.encode())
     else:
         require(GENERATED.read_bytes() == expected.encode(), "F1SierraPool.lean differs")
         lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
-        subprocess.run([lake, "build", "Templar.F1Settlement"], cwd=LEAN, check=True)
+        subprocess.run([lake, "build", "F1Replay"], cwd=LEAN, check=True)
+        if args.storage:
+            f1_storage.legacy()
         print(f"Checked F1 settlement slices of {PIN}")
 
 

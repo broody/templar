@@ -59,6 +59,18 @@ settlement to the routed execution and the current decision registry. See the
 [settlement scope](../../docs/f1-native.md#pool-settlement) for its storage,
 verifier and local binding premises.
 
+[`F1Storage.lean`](Templar/F1Storage.lean) proves the bottom-up row invariant
+for the full node map and the frontier. [Note publication](Templar/F1Notes.lean)
+and [review decisions](Templar/F1Decision.lean) instantiate it for the two
+32-level trees. [`F1Store.lean`](Templar/F1Store.lean) relates those writes,
+the clock, spent bits and held balance to the public state machine.
+[`F1Routing.lean`](Templar/F1Routing.lean) proves the
+[extracted singleton route](Templar/F1SierraRoute.lean) agrees with the
+adapter model. `Routing.settle_from_facts` recovers a witness from attested
+facts and proves the committed storage represents a valid next state.
+[`F1Replay.lean`](F1Replay.lean) produces the expected slots for the
+[two-profile replay and its trust boundaries](../../docs/reviews/f1-storage-routing.md).
+
 For any accepted trace of the abstract Pool V4 machine, under the local binding assumptions below, the following holds **independently for every asset**.
 
 ```text

@@ -3,9 +3,10 @@
 13 December 2026 · [Sepolia exercise](f1-sepolia.md) · [Run summary](../../bench/b2s/results/f1-qualification.json) · [Reproduce](#reproduce)
 
 **Keep F1 on testnet.** The selected checks extracted from the Sepolia build
-agree with the existing Lean definitions. The next engineering priority is to
-connect actual pool storage writes and the proof route to the assumptions in
-the settlement theorem. Before choosing a review window, measure how quickly
+agree with the existing Lean definitions. The [14 December follow-up](f1-storage-routing.md)
+extends this baseline to logical storage writes and the pinned proof route.
+The counts and proof boundary below describe the 13 December run.
+Before choosing a review window, measure how quickly
 the reviewer can identify incidents and clear a backlog.
 
 The runs below were offline. They used the contract sources from `57ec095`
@@ -194,7 +195,8 @@ with `lake` available on PATH. From the repository root run
 python3 -I -B bench/b2s/qualify_f1.py --full --jobs 8
 ```
 
-The [runner](../../bench/b2s/qualify_f1.py) uses fresh source copies and leaves
+The [runner](../../bench/b2s/qualify_f1.py) gives each profile a private copy
+of the same source snapshot and leaves
 per-step logs and a JSON report in `target/f1/checks-*/`. Check `complete` and
 `full` before using a report. Omit `--full` for a smaller history sample.
 Lower `--jobs` on memory-constrained machines. To replay a particular case

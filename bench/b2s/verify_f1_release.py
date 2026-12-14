@@ -17,6 +17,9 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import f1_vectors as vectors
+import f1_effects
+import f1_route
+import f1_storage
 import verify_f1_pool as pool
 import verify_f1_sierra as statement
 from f1_sierra import require
@@ -68,11 +71,16 @@ def check_classes(work, pins, deployment):
 
 
 def equations(work, classes, decoder):
+    adapter = work / 'adapter.json'
+    subprocess.run([decoder, 'decode', classes['RoutingAdapter'], adapter], check=True)
+    f1_route.verify(read(adapter) | {'sierra_110': True})
     for name, checks in CHECKS.items():
         dest = work / (name + '.json')
         subprocess.run([decoder, 'decode', classes[name], dest], check=True)
         graph = read(dest)
         graph['sierra_110'] = True
+        if name == 'PoolV4':
+            f1_effects.verify(graph, pool.CURRENT, pool.SUPERSEDED)
         for generate, sensitivity, lean in checks:
             actual = generate(graph)
             # Original source metadata is retained as a reference. Only five
@@ -130,6 +138,7 @@ def replay(work, pins, deployment, prover):
     source.write_text(original.replace('at_block(START);', f'at_block({block});')
                       .replace('Env, Q, START, T', 'Env, Q, T'))
     print('Four native proofs verified against rebuilt public outputs', flush=True)
+    return block
 
 
 def main():
@@ -152,11 +161,12 @@ def main():
         classes = check_classes(work, pins, deployment)
         equations(work, classes, args.fixture)
         lake = shutil.which('lake') or Path.home() / '.elan/bin/lake'
-        subprocess.run([lake, 'build', 'Templar.F1Projection', 'Templar.F1Settlement', 'F1Check'],
+        subprocess.run([lake, 'build', 'F1Replay', 'F1Check'],
                        cwd=statement.LEAN, check=True)
-        replay(work, pins, deployment, args.prover)
+        block = replay(work, pins, deployment, args.prover)
         if args.full:
             subprocess.run(['snforge', 'test'], cwd=work / 'pool', check=True)
+            f1_storage.compare(work, block, EXPIRY)
 
 
 if __name__ == '__main__':
