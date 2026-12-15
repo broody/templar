@@ -1,34 +1,79 @@
 # Templar
 
-Templar is an experimental private token pool for Starknet. Users hold value in
-private **notes**. After a recipient registers their Starknet address once, a payer
-can send them encrypted notes while they are offline. The V4 design keeps spend
-witnesses on the user's device and has no global viewing key.
+Templar is a private payment protocol for people and software agents on Starknet.
+**Any Starknet wallet can integrate the pool.** Once recipients register their
+existing Starknet address, you can pay them even while they're offline. Your
+wallet holds funds as private **notes** and proves payments on your device.
 
-Templar is derived from StarkWare's
-[`starkware-libs/starknet-privacy`](https://github.com/starkware-libs/starknet-privacy) and stays
-compatible with its adapter interface. It makes different choices about privacy boundaries and
-proving ([below](#relation-to-starknet-privacy)).
+- **Post-quantum note delivery.** Someone could record encrypted payments
+  today and try to decrypt them with a future quantum computer. To protect
+  against that risk, the [wallet design](docs/wallet-formats-spec.md) combines
+  X-Wing (ML-KEM-768 and X25519) with HQC-1. The post-quantum goal covers
+  note delivery and excludes account signatures and Starknet storage proofs.
+- **Private budgets for agents.** Give an agent a spending cap and an expiry
+  without sharing your wallet's spending key. The [account session](#agent-payments)
+  limits calls and fees. The pool enforces the budget across private payments.
+- **Screening without an auditor key.** A pool can limit deposits and review
+  funds without giving reviewers a key to read your payment history. You choose
+  what to disclose and whether to count [funds still under review](#screening-and-privacy)
+  as payment.
 
-> **Testnet prototype.** The [F1 pilot on Sepolia](docs/reviews/f1-sepolia.md)
-> settled four proof transactions and passed a wallet recovery exercise.
-> There is no production wallet or external audit. Use test assets only.
+> **Experimental.** The protocol has not been externally audited. Use test assets only.
 
-**Current focus** · [Provisional payments](docs/provisional.md) ·
-[Agent payments with Outis 0.6.0 (local)](bench/b2s/f2/README.md) ·
+[Wallet integration](#wallet-integration) · [Implementation status](#implementation-status) ·
 [Proofs and Lean checks](docs/f1-native.md) ·
-[Sepolia build and recovery checks](docs/reviews/f1-qualification.md) ·
-[Desktop comparison with STRK20](docs/reviews/f1-payment-benchmark.md) ·
-[Next milestones](TODO.md#next-milestones)
+[Proving measurements](#desktop-proving-measurements) · [Roadmap](TODO.md#next-milestones)
+
+## How Templar compares
+
+All four designs allow payments within the pool. They differ in how a payer
+reaches a recipient and when a new deposit can fund a payment.
+
+| Protocol | Receiving a payment | Deposit review and disclosure |
+|---|---|---|
+| **Templar** | Register a Starknet address once. The payer opens an encrypted contact for post-quantum note delivery. | In [provisional mode](docs/provisional.md), admitted funds can move privately during review. Each deposit has a deadline for flags. There is no global viewing key. |
+| **STRK20** | Recipients also [register a Starknet account](https://strk20.starknet.io/docs/sdk/register). Payers use [ECDH channels](https://strk20.starknet.io/docs/channels-and-subchannels). | The pool [checks a screening signature](https://strk20.starknet.io/docs/compliance) on every deposit. Registration encrypts the user's viewing key for an auditor who can recover it on lawful request. |
+| **Privacy Pools v2** | Pay an EVM address. A new recipient can [register and claim via a link](https://0xbow.io/blog/privacy-pools-v2-is-live). | Private spending requires [approval of the deposit label](https://docs.privacypools.com/protocol/asp/attestation-flow) by an Association Set Provider. The provider can [revoke approval](https://0xbow.io/blog/privacy-pools-v2-is-live). There is no global viewing key. |
+| **RAILGUN** | A private [`0zk` address](https://docs.railgun.org/wiki/learn/wallets-and-keys) encodes public spending and viewing keys. Users can share a viewing key. | [Private Proofs of Innocence](https://docs.railgun.org/wiki/assurance/private-proofs-of-innocence) are optional and separate from the core contracts. During standby, supporting wallets allow only a return to the original shielding address. |
+
+For example, suppose you receive **80 final units and 20 still under review**
+in one Templar payment. If the reviewer flags the pending deposit in time,
+you can still withdraw the 80. The other 20 stay with you and cannot move to
+another holder. If the cutoff passes without a flag, those 20 still need
+explicit approval before withdrawal.
+
+## Wallet integration
+
+The pool requires no particular wallet or account implementation. To support
+private payments, a wallet implements the [wallet formats](docs/wallet-formats-spec.md)
+for key derivation, registration, encrypted delivery and recovery. It also
+needs to track notes and [generate spend proofs](#how-proving-works). The
+[reference code and test vectors](bench/wallet-formats/README.md) let wallet
+developers check compatibility.
+
+## Agent payments
+
+Suppose you give a purchasing agent a budget of 100 units until Friday.
+After it pays 60, it can spend at most 40 more, even from a different note.
+If two payments use the same starting balance, only the first can settle.
+You can revoke the grant and recover unspent funds without the agent's help.
+
+The pool checks the agent account named in the grant. The account decides
+which signers can act for it. For example, the [Outis 0.6.0 integration](bench/b2s/f2/README.md)
+restricts a session key to calling `agent_pay`. The pool verifies a
+proof of each debit without publishing the cap, remaining balance or payment
+amount. The accounts, grant ID and expiry are public, so observers can link
+payments under the same grant. The agent can choose any payee, including itself.
+Fund the grant only with final notes whose review labels have been removed.
 
 ## What Templar offers
 
-The following capabilities describe standard Pool V4. The two [screening pilots](#screening-and-privacy)
+The following capabilities describe standard Pool V4. The [screened modes](#screening-and-privacy)
 use separate single-token pools with narrower features.
 
 - **Private payments to Starknet addresses.** A recipient registers their account once. Payers
   then send private notes to its ordinary `0x…` address, and the recipient can be offline when
-  they arrive. Receiving works in the reference. Wallet integration is pending.
+  they arrive.
 - **Private spending.** A spend proves that its notes exist in the pool's commitment tree and
   belong to the spender, without revealing which notes. Nullifiers stop double spends. An
   ordinary in-pool transfer hides the amount, asset and real note counts. Two same-asset notes
@@ -52,7 +97,7 @@ use separate single-token pools with narrower features.
 ## Screening and privacy
 
 A new pool selects one mode at initialization. Each credits an accepted deposit
-immediately. The two pilots support one ERC20 and disable NFTs and external calls.
+immediately. Both screened modes support one ERC20 and disable NFTs and external calls.
 
 | Mode | Admission | What happens after a deposit |
 |---|---|---|
@@ -136,16 +181,16 @@ opening to an executor, go offline, and still refund from their seed alone. Pool
 
 ## How proving works
 
-The V4 design runs a Cairo statement account and proves its execution locally.
-The desktop harness generated and submitted F1 proofs to Sepolia. Wallet
-integration and live settlement for standard V4 remain pending.
+The wallet runs a Cairo statement account locally and proves its execution.
+Private note data stays on the device. Starknet receives a proof and the public
+inputs needed to settle the payment.
 
 ```text
 wallet (aimed at phones and browsers)                                       Starknet
 ─────────────────────────────────────                                       ────────
 notes, keys, paths
      │
-R0Statement / P1Statement / F1Statement
+R0Statement / P1Statement / F1Statement / F2Statement
      │
 virtual OS ─► small proof ─────────────────────────────────────────────────► native verify
                                                                                routing adapter:
@@ -165,6 +210,7 @@ data.
 | **R0** | Ordinary spends with two input and two output slots, optional withdrawal, open-note intent and shadow-account handle |
 | **P1** | Settlement of one committed outcome of a policy note |
 | **F1** | Two input slots and three outputs, origin and deadline preservation, decision checks, same-owner retention of restricted value and final-only withdrawals |
+| **F2** | One grant note, a payment and exact change. Agent payments prove the private budget update. Controller recovery preserves the budget. |
 
 ### Desktop proving measurements
 
@@ -186,16 +232,18 @@ results](docs/reviews/f1-payment-benchmark.md) and [earlier R0 measurements](ben
 
 ## Implementation status
 
+- The [agent extension](bench/b2s/f2/README.md) runs in a separate local copy
+  of the provisional pool. Seven native proofs verified against one synthetic
+  block. Nine targeted tests covered the pool and Outis 0.6.0, including a
+  session-signed payment. Network submission and wallet integration remain open.
 - [Pool V4 and the Cairo statements](bench/b2s/README.md) run locally. The pool
   suite covers 311 cases across ordinary, policy, admission and provisional flows.
+  Live settlement for standard V4 remains pending.
 - The [offline checks](docs/reviews/f1-qualification.md) verified four synthetic
-  F1 proofs per compiler profile. The selected equations from the Sepolia build
+  F1 proofs per compiler profile. Selected equations from the Sierra 1.10 build
   matched the Lean definitions. On both profiles Cairo and Lean agreed on 53
   accepts and 79 rejections. An additional 9,344 synthetic spends agreed on the
   newer profile.
-- The [Sepolia pilot](docs/reviews/f1-sepolia.md) settled two payments, a
-  partial withdrawal and a same-owner transfer of restricted value. A fresh
-  scan recovered all three wallets from test seeds and chain history.
 - The [F1 storage and routing proofs](docs/reviews/f1-storage-routing.md)
   connect the pinned adapter's checks to the statement witness and show how
   both tree storage modes preserve settlement state. The result assumes
@@ -212,7 +260,8 @@ results](docs/reviews/f1-payment-benchmark.md) and [earlier R0 measurements](ben
   token pull and a successful retry. The proof relies on the source
   translation and covers selected compiled operations.
 - The [wallet reference](bench/wallet-formats/README.md) covers key derivation,
-  contacts, encrypted delivery and recovery. The [V4 contracts](docs/pool-v4-spec.md)
+  contacts, encrypted delivery and [recovery from seed and chain history](docs/reviews/f1-sepolia.md).
+  The [V4 contracts](docs/pool-v4-spec.md)
   implement registration, contact records, 310-byte notes and history accumulators.
 - [Next milestones](TODO.md#next-milestones) include verifying event history
   and checkpoints, authenticating wallet recovery, calibrating
@@ -222,7 +271,7 @@ results](docs/reviews/f1-payment-benchmark.md) and [earlier R0 measurements](ben
 
 | Path | What is there |
 |---|---|
-| [`bench/b2s/`](bench/b2s/README.md) | R0, P1 and F1 Cairo statements, Pool V4, routing adapter, checks and measured results |
+| [`bench/b2s/`](bench/b2s/README.md) | R0, P1, F1 and F2 Cairo statements, Pool V4, routing adapter, checks and measured results |
 | [`formal/lean/`](formal/lean/README.md) | Lean models, extracted Sierra equations and proofs of the modeled rules |
 | [`bench/provenance/`](bench/provenance/README.md) | Experiments on deposit limits, review windows and merging funds |
 | [`bench/wallet-formats/`](bench/wallet-formats/README.md) | The wallet formats reference: post-quantum keys, registry, contacts and notes in Python, with checks and test vectors |
@@ -266,17 +315,18 @@ Sierra checks and offline verification of the saved proofs.
 
 ## Relation to Starknet Privacy
 
-| | Starknet Privacy (upstream) | Templar |
-|---|---|---|
-| Receiving | Registered viewing keys, sender/recipient channels | A registered post-quantum key per account and sender/recipient contacts; payer pushes encrypted notes |
-| Note storage | Notes in a contract map, read during proving | Commitments in a depth-32 tree; private membership proofs |
-| Assets | ERC20; encrypted notes hide their token | ERC20, ERC721 and ERC1155; in-pool transfers hide the asset and their note counts |
-| Oversight | Auditor viewing-key path; deposit screening | Voluntary disclosure, no auditor key. Local pilots for admission limits and provisional funds |
-| Proving | User or proving service runs the client actions | V4 targets local proving with no witness upload. The desktop harness verifies proofs locally. |
-| DeFi | Open notes, external invokes, `ComputeAndInvoke` / `privacy_compute` | Open notes and shadow accounts through the same adapter interface; no general `privacy_compute` |
-| Governed assets | No equivalent | Policy notes with an on-chain controller and deadline refund |
+Templar derives from StarkWare's [Starknet Privacy](https://github.com/starkware-libs/starknet-privacy)
+and keeps its adapter interface for open notes and shadow accounts. The
+[source comparison](docs/guide/src/pages/comparison.mdx) covers the upstream
+implementation behind STRK20. The [protocol comparison](#how-templar-compares)
+above covers payment delivery and screening.
 
-The [comparison page](docs/guide/src/pages/comparison.mdx) in the guide goes into detail.
+| Area | Starknet Privacy (upstream) | Templar's standard pool |
+|---|---|---|
+| Note storage | The prover reads notes from a contract map. | The wallet proves membership in a depth-32 commitment tree. |
+| Assets | ERC20. One transaction can move several tokens. | ERC20, ERC721 and ERC1155. Each ordinary spend moves one private asset. |
+| Proving | Users can run their own prover or use a proving service. | The wallet generates a proof locally without uploading private inputs. |
+| DeFi | Open notes, external calls and general `privacy_compute`. | Open notes and shadow accounts through compatible adapters. General `privacy_compute` is outside the design. |
 
 ## Security and limitations
 
@@ -285,13 +335,13 @@ The [comparison page](docs/guide/src/pages/comparison.mdx) in the guide goes int
 - **Device-side proofs** carry the spend's witness in the Cairo trace the wallet proves. Its
   privacy in the proof that leaves the device rests on StarkWare's recursion blinding, as it does
   for a STRK20 transaction proved locally.
-- **Wallet keys.** The wallet formats spec defines how keys come from the wallet's root secret.
-  No wallet implements it yet, and the keys in the tests are fixtures.
+- **Wallet keys.** Wallets derive Templar keys from a root secret independent of
+  account signatures. The reference tests use fixture keys.
 - **Device coverage.** Phone and browser runs remain pending.
 - **Public metadata.** Submission, gas funding, RPC access and timing can still correlate
   activity. An open note hides which inputs funded the swap. Its proceeds are public.
 - **Operator trust.** Standard V4 allows timelocked verifier, route and shadow-class
-  changes. The F1 pilot fixes its verifier and adapter route at initialization.
+  changes. Provisional mode fixes its verifier and adapter route at initialization.
   Screening quality, reviewer availability and the initial configuration remain
   trust assumptions.
 
