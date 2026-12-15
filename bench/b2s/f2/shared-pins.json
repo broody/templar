@@ -1,0 +1,23 @@
+{
+  "f1": {
+    "cls": "0x15e0e95fe45477cc7f5895619c6f714d844b461726e4108d4cc104078df340e",
+    "compiled": "0x2679073f9ded98439c8c29f2b2219a548204830a8c426edc7befd761cadb8a4",
+    "address": "0x476eb793ea590d3832e6ba4da221ea0bde2bfa96b2e4d2b28aeb822161fe720"
+  },
+  "f2": {
+    "cls": "0x6e15b22558ab917916fe6e0b7947e927bfb8843d0c5cc893145ac9a14dd7758",
+    "compiled": "0x249df5d1d4f2d87928c282ec255d2994f19e43f3175e94db4c14666b14805e5",
+    "address": "0x34deb883679be371aac265fabedb1053f817ce425bfc29fab7508f0925ce51a"
+  },
+  "artifacts": {
+    "sierra": "02851b258d36f8e779bcb9d56895f9cea8b25e1fad4a0d6a1c01b088f3f9a862",
+    "casm": "55dbacc475ce46c42f8b0f0b7f553180a313c47d14ec24c34d786a7b20d85438"
+  },
+  "global_roots": {
+    "block_hash": "0x4bb3a1e5c1fabd12405cedf2599b079a172a331fb9edf6322ad96ef9b3b05dc",
+    "contracts_tree_root": "0xdac2dbced4f77538f1c43f96e762eed0bdd01f12055ec6ccdd04121a1bb8d8",
+    "classes_tree_root": "0x61866cb75cffefcaff403b964b5a2c88622b5474a4a99f71df0eb8e94fb8feb"
+  },
+  "block": 100,
+  "root": "0xd1fd831c4bf8ad6ce37f6a81eef2e5569d9ccecc8969adbb9a0faf1ff007a5"
+}

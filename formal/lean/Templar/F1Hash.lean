@@ -63,9 +63,9 @@ private def pair (name : String) (x y : Nat) (level : Nat := 0) :=
 def node (level x y : Nat) := pair "TMPLNODE" x y level
 def inner (receiver rho : Nat) := pair "TMPLINNR" receiver rho
 def nk (sk : Nat) := finish (compress (init "TMPLNK__" true) sk 64 true)
-def owner (sk : Nat) :=
-  let auth := finish (compress (init "TMPLAUTH" true) sk 64 true)
-  pair "TMPLOWNR" auth (nk sk)
+def auth (sk : Nat) := finish (compress (init "TMPLAUTH" true) sk 64 true)
+def receiver (ak nullifierKey : Nat) := pair "TMPLOWNR" ak nullifierKey
+def owner (sk : Nat) := receiver (auth sk) (nk sk)
 
 def nullifier (sk cm position : Nat) :=
   let h := compress (init "TMPLNF__" true) (nk sk) 64 false
@@ -115,7 +115,7 @@ private theorem finish_bound (h : Array UInt32) (size : h.size = 8) : finish h <
   exact bound
 
 theorem owner_bound (sk : Nat) : owner sk < 2^256 := by
-  unfold owner pair
+  unfold owner receiver pair
   apply finish_bound
   exact Array.size_ofFn
 

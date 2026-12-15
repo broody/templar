@@ -23,6 +23,12 @@ The [F1 entry-point checks](docs/reviews/f1-correspondence.md) now link the
 grant, deposit, review and payment transitions to the lifetime model. Both
 profiles check the critical storage operands and replay failed calls.
 
+The separate [F2 agent prototype](bench/b2s/f2/README.md) verifies private
+allowances locally with Outis 0.6.0. Before a live pilot, integrate the reference
+funding check into the wallet, authenticate receipt replay across restarts and
+branch changes, and check compiled F2 settlement and routing. A fresh
+Sepolia pool is needed to exercise a signed session payment and recovery.
+
 ### Next milestones
 
 1. **Extend the F1 proof to the history wallets read.** Connect the

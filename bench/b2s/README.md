@@ -35,6 +35,11 @@ The [two-profile check](../../docs/reviews/f1-qualification.md) runs
 [`qualify_f1.py`](qualify_f1.py) in disposable copies. It checks the original
 classes and the Sepolia build, then replays payment and gate histories.
 
+The [F2 agent experiment](f2/README.md) adds a private spending allowance
+to a local copy of the F1 pool. It tests a session on unmodified Outis 0.6.0,
+native proofs on one synthetic block, and controller revocation and recovery.
+It requires a new deployment and accepts only unlabelled F1 notes.
+
 The R0 and P1 spends run directly inside Cairo using Starknet's native Blake2s opcode instead of a stacked Poseidon2-M31 circuit. Pool V4 settles P1 spends through a separate verifier route.
 
 The P1 rules are documented in [the Blake2s policy draft](../../docs/policy-note-b2s-spec.md).

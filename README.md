@@ -15,6 +15,7 @@ proving ([below](#relation-to-starknet-privacy)).
 > There is no production wallet or external audit. Use test assets only.
 
 **Current focus** · [Provisional payments](docs/provisional.md) ·
+[Agent payments with Outis 0.6.0 (local)](bench/b2s/f2/README.md) ·
 [Proofs and Lean checks](docs/f1-native.md) ·
 [Sepolia build and recovery checks](docs/reviews/f1-qualification.md) ·
 [Desktop comparison with STRK20](docs/reviews/f1-payment-benchmark.md) ·
